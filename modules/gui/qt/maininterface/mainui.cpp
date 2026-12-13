@@ -49,6 +49,7 @@
 #include "util/effects_image_provider.hpp"
 #include "util/vlcaccess_image_provider.hpp"
 #include "util/csdbuttonmodel.hpp"
+#include "util/redesign_controller.hpp"
 #include "util/vlctick.hpp"
 #include "util/list_selection_model.hpp"
 #include "util/ui_notifier.hpp"
@@ -244,6 +245,8 @@ void MainUI::registerQMLTypes()
         qmlRegisterTypesAndRevisions<CSDMenu>( uri, versionMajor);
         qmlRegisterTypesAndRevisions<NavigationAttached>( uri, versionMajor );
         qmlRegisterTypesAndRevisions<AboutModel>( uri, versionMajor );
+        assert(RedesignController::getInstance());
+        qmlRegisterTypesAndRevisions<RedesignController>( uri, versionMajor );
 #ifdef UPDATE_CHECK
         qmlRegisterTypesAndRevisions<UpdateModel>( uri, versionMajor );
 #endif

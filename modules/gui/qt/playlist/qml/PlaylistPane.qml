@@ -26,6 +26,7 @@ import VLC.MainInterface
 import VLC.Widgets as Widgets
 import VLC.Util
 import VLC.Playlist
+import VLC.Player
 import VLC.Style
 
 T.Pane {
@@ -116,10 +117,11 @@ T.Pane {
     contentItem: ColumnLayout {
         spacing: VLCStyle.margin_xxsmall
 
-        Layout.minimumWidth: Math.min(Math.max(noContentInfoColumn.implicitWidth,
-                                               titleRowLayout.implicitWidth ),
-                                      /* Minimum width should not be too large, we rely on elision otherwise: */
-                                      Window.width / 3) + (headerColumn.Layout.leftMargin + headerColumn.Layout.rightMargin)
+        Layout.minimumWidth: Math.max(VLCStyle.dp(240, VLCStyle.scale),
+                                       Math.min(Math.max(noContentInfoColumn.implicitWidth,
+                                                         titleRowLayout.implicitWidth),
+                                                /* Minimum width should not be too large, we rely on elision otherwise: */
+                                                Window.width / 3) + (headerColumn.Layout.leftMargin + headerColumn.Layout.rightMargin))
 
         readonly property ListView listView: listView
 
@@ -255,14 +257,82 @@ T.Pane {
             }
         }
 
+        // 3-Tab Right Drawer Switcher (Queue / Bookmarks / Chapters) matching Area 3
+        Rectangle {
+            id: drawerTabBar
+
+            Layout.fillWidth: true
+            Layout.leftMargin: VLCStyle.margin_normal
+            Layout.rightMargin: VLCStyle.margin_normal
+            Layout.topMargin: VLCStyle.margin_xsmall
+            Layout.bottomMargin: VLCStyle.margin_xsmall
+            implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
+            radius: VLCStyle.button_radius
+            color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
+
+            Component.onCompleted: {
+                titleRowLayout.visible = Qt.binding(function() { return MainCtx.rightDrawerTab === 0 })
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: VLCStyle.dp(3, VLCStyle.scale)
+                spacing: VLCStyle.dp(3, VLCStyle.scale)
+
+                Repeater {
+                    model: [
+                        { label: qsTr("Queue"), idx: 0 },
+                        { label: qsTr("Bookmarks"), idx: 1 },
+                        { label: qsTr("Chapters"), idx: 2 }
+                    ]
+
+                    T.Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        padding: 0
+                        hoverEnabled: true
+
+                        readonly property bool isSelected: MainCtx.rightDrawerTab === modelData.idx
+
+                        background: Rectangle {
+                            radius: VLCStyle.dp(4, VLCStyle.scale)
+                            color: parent.isSelected
+                                   ? theme.accent
+                                   : (parent.hovered ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)) : "transparent")
+                        }
+
+                        contentItem: T.Label {
+                            text: parent.modelData.label
+                            color: parent.isSelected ? "#FFFFFF" : theme.fg.primary
+                            font.pixelSize: VLCStyle.fontSize_small
+                            font.weight: parent.isSelected ? Font.DemiBold : Font.Medium
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+
+                        onClicked: MainCtx.rightDrawerTab = modelData.idx
+                    }
+                }
+            }
+        }
+
+        Loader {
+            id: drawerBookmarkModelLoader
+            active: MainCtx.mediaLibraryAvailable
+            source: "qrc:///qt/qml/VLC/MediaLibrary/MLBookmarkHelper.qml"
+        }
+
         Item {
             // Spacer
 
-            implicitHeight: VLCStyle.margin_xsmall
+            visible: MainCtx.rightDrawerTab === 0
+            implicitHeight: VLCStyle.margin_xxsmall
         }
 
         RowLayout {
-            visible: listView.count !== 0
+            visible: MainCtx.rightDrawerTab === 0 && listView.count !== 0
 
             Layout.fillHeight: false
             Layout.leftMargin: VLCStyle.margin_normal
@@ -328,8 +398,10 @@ T.Pane {
         Widgets.ListViewExt {
             id: listView
 
+            visible: MainCtx.rightDrawerTab === 0
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.fillHeight: MainCtx.rightDrawerTab === 0
+            Layout.preferredHeight: MainCtx.rightDrawerTab === 0 ? -1 : 0
 
             selectionModel: ListSelectionModel {
                 model: listView.model
@@ -614,6 +686,442 @@ T.Pane {
                     color: label.color
 
                     font.pixelSize: VLCStyle.fontSize_large
+                }
+            }
+        }
+
+        // Bookmarks Tab View (Area 3)
+        ColumnLayout {
+            id: bookmarksTabView
+            visible: MainCtx.rightDrawerTab === 1
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.leftMargin: VLCStyle.margin_normal
+            Layout.rightMargin: VLCStyle.margin_normal
+            spacing: VLCStyle.dp(8, VLCStyle.scale)
+
+            property int editingIndex: -1
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: VLCStyle.dp(6, VLCStyle.scale)
+
+                T.Label {
+                    Layout.fillWidth: true
+                    text: drawerBookmarkModelLoader.item
+                          ? qsTr("%1 bookmarks").arg(bookmarksListView.count)
+                          : qsTr("Media Library required")
+                    color: theme.fg.secondary
+                    font.pixelSize: VLCStyle.fontSize_small
+                }
+
+                T.Button {
+                    enabled: !!drawerBookmarkModelLoader.item && Player.isStarted
+                    padding: 0
+                    leftPadding: VLCStyle.dp(10, VLCStyle.scale)
+                    rightPadding: VLCStyle.dp(10, VLCStyle.scale)
+                    implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                    implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
+                    hoverEnabled: true
+
+                    background: Rectangle {
+                        radius: VLCStyle.button_radius
+                        color: parent.hovered ? Qt.lighter(theme.accent, 1.1) : theme.accent
+                        opacity: parent.enabled ? 1.0 : 0.45
+                    }
+
+                    contentItem: T.Label {
+                        text: qsTr("+ Add (Ctrl+B)")
+                        color: "#FFFFFF"
+                        font.pixelSize: VLCStyle.fontSize_small
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    onClicked: {
+                        if (drawerBookmarkModelLoader.item)
+                            drawerBookmarkModelLoader.item.add()
+                    }
+                }
+            }
+
+            ListView {
+                id: bookmarksListView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: VLCStyle.dp(4, VLCStyle.scale)
+                model: drawerBookmarkModelLoader.item ? drawerBookmarkModelLoader.item.model : null
+
+                delegate: Rectangle {
+                    id: bmRow
+                    required property int index
+                    required property string name
+                    required property var time
+
+                    width: bookmarksListView.width
+                    height: VLCStyle.dp(44, VLCStyle.scale)
+                    radius: VLCStyle.button_radius
+                    color: bmMouse.containsMouse
+                           ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05))
+                           : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(0, 0, 0, 0.02))
+
+                    MouseArea {
+                        id: bmMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            if (drawerBookmarkModelLoader.item)
+                                drawerBookmarkModelLoader.item.selectRow(bmRow.index)
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: VLCStyle.dp(10, VLCStyle.scale)
+                        anchors.rightMargin: VLCStyle.dp(6, VLCStyle.scale)
+                        spacing: VLCStyle.dp(6, VLCStyle.scale)
+
+                        Rectangle {
+                            radius: VLCStyle.dp(4, VLCStyle.scale)
+                            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.16)
+                            implicitWidth: bmTimeLbl.implicitWidth + VLCStyle.dp(10, VLCStyle.scale)
+                            implicitHeight: VLCStyle.dp(22, VLCStyle.scale)
+
+                            T.Label {
+                                id: bmTimeLbl
+                                anchors.centerIn: parent
+                                text: bmRow.time && bmRow.time.formatHMS ? bmRow.time.formatHMS() : "00:00"
+                                color: theme.accent
+                                font.pixelSize: VLCStyle.fontSize_small
+                                font.weight: Font.DemiBold
+                            }
+                        }
+
+                        T.Label {
+                            visible: bookmarksTabView.editingIndex !== bmRow.index
+                            Layout.fillWidth: true
+                            text: bmRow.name !== "" ? bmRow.name : qsTr("Bookmark %1").arg(bmRow.index + 1)
+                            color: theme.fg.primary
+                            font.pixelSize: VLCStyle.fontSize_small
+                            elide: Text.ElideRight
+                        }
+
+                        Widgets.TextFieldExt {
+                            id: bmEditField
+                            visible: bookmarksTabView.editingIndex === bmRow.index
+                            Layout.fillWidth: true
+                            implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
+                            radius: VLCStyle.dp(4, VLCStyle.scale)
+                            text: bmRow.name
+                            font.pixelSize: VLCStyle.fontSize_small
+                            onAccepted: {
+                                if (drawerBookmarkModelLoader.item)
+                                    drawerBookmarkModelLoader.item.renameAt(bmRow.index, text)
+                                bookmarksTabView.editingIndex = -1
+                            }
+                        }
+
+                        T.Button {
+                            implicitWidth: VLCStyle.dp(24, VLCStyle.scale)
+                            implicitHeight: VLCStyle.dp(24, VLCStyle.scale)
+                            padding: 0
+                            hoverEnabled: true
+                            background: Rectangle {
+                                radius: VLCStyle.dp(4, VLCStyle.scale)
+                                color: parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
+                            }
+                            contentItem: T.Label {
+                                text: "\u270E"
+                                color: theme.fg.secondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: {
+                                if (bookmarksTabView.editingIndex === bmRow.index) {
+                                    if (drawerBookmarkModelLoader.item)
+                                        drawerBookmarkModelLoader.item.renameAt(bmRow.index, bmEditField.text)
+                                    bookmarksTabView.editingIndex = -1
+                                } else {
+                                    bookmarksTabView.editingIndex = bmRow.index
+                                    bmEditField.text = bmRow.name
+                                    bmEditField.forceActiveFocus()
+                                }
+                            }
+                        }
+
+                        T.Button {
+                            implicitWidth: VLCStyle.dp(24, VLCStyle.scale)
+                            implicitHeight: VLCStyle.dp(24, VLCStyle.scale)
+                            padding: 0
+                            hoverEnabled: true
+                            background: Rectangle {
+                                radius: VLCStyle.dp(4, VLCStyle.scale)
+                                color: parent.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.25) : "transparent"
+                            }
+                            contentItem: T.Label {
+                                text: "\u00D7"
+                                color: theme.fg.secondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: {
+                                if (drawerBookmarkModelLoader.item)
+                                    drawerBookmarkModelLoader.item.removeAt(bmRow.index)
+                            }
+                        }
+                    }
+                }
+
+                T.Label {
+                    anchors.centerIn: parent
+                    visible: bookmarksListView.count === 0
+                    width: parent.width - VLCStyle.dp(24, VLCStyle.scale)
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    color: theme.fg.secondary
+                    font.pixelSize: VLCStyle.fontSize_normal
+                    text: drawerBookmarkModelLoader.item
+                          ? qsTr("No bookmarks saved for this media yet.\nClick + Add or press Ctrl+B.")
+                          : qsTr("Enable Media Library to store persistent bookmarks.")
+                }
+            }
+        }
+
+        // Chapters Tab View (Area 3)
+        ColumnLayout {
+            id: chaptersTabView
+            visible: MainCtx.rightDrawerTab === 2
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.leftMargin: VLCStyle.margin_normal
+            Layout.rightMargin: VLCStyle.margin_normal
+            spacing: VLCStyle.dp(8, VLCStyle.scale)
+
+            T.Label {
+                Layout.fillWidth: true
+                text: Player.hasChapters
+                      ? qsTr("%1 chapters").arg(chaptersListView.count)
+                      : qsTr("No chapters in this media")
+                color: theme.fg.secondary
+                font.pixelSize: VLCStyle.fontSize_small
+            }
+
+            ListView {
+                id: chaptersListView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: VLCStyle.dp(4, VLCStyle.scale)
+                model: Player.chapters
+
+                delegate: Rectangle {
+                    id: chapRow
+                    required property int index
+                    required property string display
+                    required property bool checked
+                    required property var time
+
+                    width: chaptersListView.width
+                    height: VLCStyle.dp(44, VLCStyle.scale)
+                    radius: VLCStyle.button_radius
+                    color: checked
+                           ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
+                           : (chapMouse.containsMouse
+                              ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05))
+                              : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(0, 0, 0, 0.02)))
+                    border.width: checked ? 1 : 0
+                    border.color: checked ? theme.accent : "transparent"
+
+                    MouseArea {
+                        id: chapMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: Player.chapters.selectChapter(chapRow.index)
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: VLCStyle.dp(10, VLCStyle.scale)
+                        anchors.rightMargin: VLCStyle.dp(10, VLCStyle.scale)
+                        spacing: VLCStyle.dp(10, VLCStyle.scale)
+
+                        T.Label {
+                            text: (chapRow.index + 1 < 10 ? "0" : "") + (chapRow.index + 1)
+                            color: chapRow.checked ? theme.accent : theme.fg.secondary
+                            font.pixelSize: VLCStyle.fontSize_small
+                            font.weight: Font.Bold
+                        }
+
+                        T.Label {
+                            Layout.fillWidth: true
+                            text: chapRow.display !== "" ? chapRow.display : qsTr("Chapter %1").arg(chapRow.index + 1)
+                            color: theme.fg.primary
+                            font.pixelSize: VLCStyle.fontSize_small
+                            font.weight: chapRow.checked ? Font.DemiBold : Font.Normal
+                            elide: Text.ElideRight
+                        }
+
+                        T.Label {
+                            text: chapRow.time && chapRow.time.formatHMS ? chapRow.time.formatHMS() : ""
+                            color: theme.fg.secondary
+                            font.pixelSize: VLCStyle.fontSize_small
+                        }
+                    }
+                }
+            }
+        }
+
+        // Drawer Footer Controls (Queue: Add / Remove / Repeat / Shuffle / Clear; Bookmarks: Clear All)
+        Rectangle {
+            id: drawerFooterBar
+            visible: MainCtx.rightDrawerTab !== 2
+            clip: true
+            Layout.fillWidth: true
+            Layout.leftMargin: VLCStyle.margin_small
+            Layout.rightMargin: VLCStyle.margin_small
+            Layout.bottomMargin: VLCStyle.margin_small
+            implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
+            radius: VLCStyle.button_radius
+            color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.04)
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: VLCStyle.dp(4, VLCStyle.scale)
+                anchors.rightMargin: VLCStyle.dp(4, VLCStyle.scale)
+                spacing: VLCStyle.dp(2, VLCStyle.scale)
+
+                T.Button {
+                    visible: MainCtx.rightDrawerTab === 0
+                    implicitWidth: VLCStyle.dp(24, VLCStyle.scale)
+                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
+                    padding: 0
+                    hoverEnabled: true
+                    T.ToolTip.visible: hovered
+                    T.ToolTip.text: qsTr("Add media to queue")
+                    background: Rectangle {
+                        radius: VLCStyle.dp(4, VLCStyle.scale)
+                        color: parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
+                    }
+                    contentItem: T.Label {
+                        text: "+"
+                        color: theme.fg.primary
+                        font.pixelSize: VLCStyle.fontSize_normal
+                        font.weight: Font.Bold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: DialogsProvider.PLAppendDialog()
+                }
+
+                T.Button {
+                    visible: MainCtx.rightDrawerTab === 0
+                    enabled: listView.selectionModel && listView.selectionModel.hasSelection
+                    implicitWidth: VLCStyle.dp(24, VLCStyle.scale)
+                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
+                    padding: 0
+                    hoverEnabled: true
+                    T.ToolTip.visible: hovered
+                    T.ToolTip.text: qsTr("Remove selected")
+                    background: Rectangle {
+                        radius: VLCStyle.dp(4, VLCStyle.scale)
+                        color: parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
+                    }
+                    contentItem: T.Label {
+                        text: "-"
+                        color: parent.enabled ? theme.fg.primary : theme.fg.secondary
+                        font.pixelSize: VLCStyle.fontSize_normal
+                        font.weight: Font.Bold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: {
+                        const sel = listView.mappedSelectedIndexes()
+                        if (sel.length > 0)
+                            root.model.removeItems(sel)
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                T.Button {
+                    visible: MainCtx.rightDrawerTab === 0
+                    implicitWidth: VLCStyle.dp(26, VLCStyle.scale)
+                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
+                    padding: 0
+                    hoverEnabled: true
+                    checked: MainPlaylistController.random
+                    T.ToolTip.visible: hovered
+                    T.ToolTip.text: qsTr("Shuffle")
+                    background: Rectangle {
+                        radius: VLCStyle.dp(4, VLCStyle.scale)
+                        color: parent.checked
+                               ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
+                               : (parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent")
+                    }
+                    contentItem: Widgets.IconLabel {
+                        text: VLCIcons.shuffle
+                        color: parent.checked ? theme.accent : theme.fg.primary
+                        font.pixelSize: VLCStyle.dp(14, VLCStyle.scale)
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: MainPlaylistController.toggleRandom()
+                }
+
+                T.Button {
+                    visible: MainCtx.rightDrawerTab === 0
+                    implicitWidth: VLCStyle.dp(26, VLCStyle.scale)
+                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
+                    padding: 0
+                    hoverEnabled: true
+                    checked: MainPlaylistController.repeatMode !== PlaylistController.REPEAT_NONE
+                    T.ToolTip.visible: hovered
+                    T.ToolTip.text: qsTr("Repeat")
+                    background: Rectangle {
+                        radius: VLCStyle.dp(4, VLCStyle.scale)
+                        color: parent.checked
+                               ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
+                               : (parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent")
+                    }
+                    contentItem: Widgets.IconLabel {
+                        text: MainPlaylistController.repeatMode === PlaylistController.REPEAT_ONE
+                              ? VLCIcons.repeat_one : VLCIcons.repeat_all
+                        color: parent.checked ? theme.accent : theme.fg.primary
+                        font.pixelSize: VLCStyle.dp(14, VLCStyle.scale)
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: MainPlaylistController.toggleRepeatMode()
+                }
+
+                T.Button {
+                    topPadding: 0
+                    bottomPadding: 0
+                    leftPadding: VLCStyle.dp(8, VLCStyle.scale)
+                    rightPadding: VLCStyle.dp(8, VLCStyle.scale)
+                    implicitWidth: Math.max(VLCStyle.dp(44, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
+                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
+                    Layout.minimumWidth: implicitWidth
+                    hoverEnabled: true
+                    background: Rectangle {
+                        radius: VLCStyle.dp(4, VLCStyle.scale)
+                        color: parent.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.2) : "transparent"
+                    }
+                    contentItem: T.Label {
+                        text: qsTr("Clear")
+                        color: theme.fg.secondary
+                        font.pixelSize: VLCStyle.fontSize_small
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: {
+                        if (MainCtx.rightDrawerTab === 0)
+                            MainPlaylistController.clear()
+                        else if (MainCtx.rightDrawerTab === 1 && drawerBookmarkModelLoader.item)
+                            drawerBookmarkModelLoader.item.clear()
+                    }
                 }
             }
         }

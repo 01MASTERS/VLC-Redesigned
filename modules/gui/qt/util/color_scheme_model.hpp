@@ -31,6 +31,7 @@ class ColorSchemeModel : public QAbstractListModel
     QML_UNCREATABLE("ColorSchemeModel is not creatable from QML")
     Q_PROPERTY(QString current READ currentText NOTIFY currentChanged FINAL)
     Q_PROPERTY(ColorScheme scheme READ currentScheme NOTIFY currentChanged FINAL)
+    Q_PROPERTY(int currentIndex READ currentIndex WRITE setCurrentIndex NOTIFY currentChanged FINAL)
 
 public:
     enum ColorScheme

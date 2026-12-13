@@ -1,5 +1,5 @@
 /*****************************************************************************
- * Copyright (C) 2020 VLC authors and VideoLAN
+ * Copyright (C) 2020-2026 VLC authors and VideoLAN
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,31 +17,33 @@
  *****************************************************************************/
 import QtQuick
 import QtQuick.Window
-
+import QtQuick.Templates as T
 
 import VLC.MainInterface
 import VLC.Style
+import VLC.Util
 
 Row {
     id: windowButtonGroup
 
     spacing: 0
     padding: 0
-
     width: implicitWidth
 
     property color color: theme.fg.primary
     property color hoverColor: theme.bg.primary.alpha(0.5)
 
-    readonly property bool useWinIcons: ((MainCtx.osName === MainCtx.Windows)&&(MainCtx.osVersion >= 10))
+    readonly property bool useWinIcons: ((MainCtx.osName === MainCtx.Windows) && (MainCtx.osVersion >= 10))
+    readonly property bool showPipButton: MainCtx.playerView && (MainCtx.intfMainWindow.visibility !== Window.FullScreen)
+    readonly property bool showTopFullscreen: Boolean(Redesign.getUiSetting("showTopFullscreen", true))
 
     readonly property bool buttonHovered: {
         let h = false
         for (let i = 0; i < repeater.count; ++i) {
             const button = repeater.itemAt(i)
-            h = h || button.hovered || button.showHovered
+            if (button)
+                h = h || button.hovered || button.showHovered
         }
-
         return h
     }
 
@@ -52,82 +54,109 @@ Row {
 
     Repeater {
         id: repeater
-
         model: MainCtx.csdButtonModel.windowCSDButtons
 
-        CSDWindowButton {
+        delegate: Row {
             required property var modelData
-
+            required property int index
+            readonly property bool hovered: csdMainBtn.hovered || pipInlineSlot.hovered || fsInlineSlot.hovered
+            readonly property bool showHovered: modelData.showHovered
             height: windowButtonGroup.height
 
-            showHovered: modelData.showHovered
+            CSDWindowButton {
+                id: csdMainBtn
+                height: windowButtonGroup.height
+                showHovered: modelData.showHovered
+                externalPressed: modelData.externalPressed
+                color: (modelData.type === CSDButton.Close && (hovered || modelData.showHovered))
+                       ? "white"
+                       : windowButtonGroup.color
+                hoverColor: (modelData.type === CSDButton.Close) ? "#E81123" : windowButtonGroup.hoverColor
+                isThemeDark: theme.palette.isDark
 
-            externalPressed: modelData.externalPressed
-
-            color: (modelData.type === CSDButton.Close && (hovered || modelData.showHovered))
-                   ? "white"
-                   : windowButtonGroup.color
-
-            hoverColor: (modelData.type === CSDButton.Close) ? "red" : windowButtonGroup.hoverColor
-
-            isThemeDark: theme.palette.isDark
-
-            iconTxt:{
-                switch (modelData.type) {
-                case CSDButton.Minimize:
-                {
-                    if (useWinIcons)
-                        return "\uE921"
-
-                    else
-                        return VLCIcons.window_minimize
+                iconTxt: {
+                    switch (modelData.type) {
+                    case CSDButton.Minimize:
+                        return useWinIcons ? "\uE921" : VLCIcons.window_minimize
+                    case CSDButton.MaximizeRestore:
+                        if (useWinIcons)
+                            return (MainCtx.intfMainWindow.visibility === Window.Maximized) ? "\uE923" : "\uE922"
+                        return (MainCtx.intfMainWindow.visibility === Window.Maximized) ? VLCIcons.window_restore : VLCIcons.window_maximize
+                    case CSDButton.Close:
+                        return useWinIcons ? "\uE8BB" : VLCIcons.window_close
+                    }
+                    return ""
                 }
 
-                case CSDButton.MaximizeRestore:
-                {
-                    if (useWinIcons)
-                        return (MainCtx.intfMainWindow.visibility === Window.Maximized)
-                                ? "\uE923"
-                                : "\uE922"
+                onClicked: modelData.click()
+                onWidthChanged: Qt.callLater(csdMainBtn.updateRect)
+                onHeightChanged: Qt.callLater(csdMainBtn.updateRect)
 
-                    else
-                        return (MainCtx.intfMainWindow.visibility === Window.Maximized)
-                                ? VLCIcons.window_restore
-                                : VLCIcons.window_maximize
+                Connections {
+                    target: VLCStyle
+                    function onAppWidthChanged() { Qt.callLater(csdMainBtn.updateRect) }
+                    function onAppHeightChanged() { Qt.callLater(csdMainBtn.updateRect) }
                 }
 
-                case CSDButton.Close:
-                {
-                    if (useWinIcons)
-                        return "\uE8BB"
-
-                    else
-                        return VLCIcons.window_close
+                function updateRect() {
+                    const point = mapToItem(null, 0, 0)
+                    modelData.rect = Qt.rect(point.x, point.y, width, height)
                 }
-                }
-                console.assert(false, "unreachable")
             }
 
-            onClicked: modelData.click()
+            // Picture-in-Picture / Dock button right after Minimize matching 08_window_controls.png
+            T.Button {
+                id: pipInlineSlot
+                visible: modelData.type === CSDButton.Minimize && windowButtonGroup.showPipButton
+                width: visible ? VLCStyle.dp(38, VLCStyle.scale) : 0
+                height: windowButtonGroup.height
+                padding: 0
+                focusPolicy: Qt.NoFocus
+                hoverEnabled: true
+                T.ToolTip.visible: hovered
+                T.ToolTip.delay: VLCStyle.delayToolTipAppear
+                T.ToolTip.text: qsTr("Picture in Picture")
 
-            // handles VLCStyle.scale changes
-            onWidthChanged: Qt.callLater(updateRect)
-            onHeightChanged: Qt.callLater(updateRect)
+                onClicked: MainCtx.playerView = false
 
-            Connections {
-                target: VLCStyle
+                background: Rectangle {
+                    color: parent.down
+                           ? (theme.palette.isDark ? Qt.lighter(windowButtonGroup.hoverColor, 1.2) : Qt.darker(windowButtonGroup.hoverColor, 1.2))
+                           : (parent.hovered ? windowButtonGroup.hoverColor : "transparent")
+                }
 
-                // handle window resize
-                function onAppWidthChanged() { Qt.callLater(updateRect) }
-                function onAppHeightChanged() { Qt.callLater(updateRect) }
+                contentItem: Item {
+                    Image {
+                        anchors.centerIn: parent
+                        width: VLCStyle.dp(14, VLCStyle.scale)
+                        height: VLCStyle.dp(14, VLCStyle.scale)
+                        sourceSize: Qt.size(width * 2, height * 2)
+                        source: SVGColorImage.colorize("qrc:///twotone/pip_btn.svg")
+                                    .color1(windowButtonGroup.color)
+                                    .accent(theme.accent)
+                                    .uri()
+                    }
+                }
             }
 
-            function updateRect() {
-                const point = mapToItem(null, 0, 0)
-                const rect = Qt.rect(point.x, point.y, width, height)
-
-                modelData.rect = rect
+            // Fullscreen button between Maximize and Close matching 08_window_controls.png
+            CSDWindowButton {
+                id: fsInlineSlot
+                visible: modelData.type === CSDButton.MaximizeRestore && windowButtonGroup.showTopFullscreen
+                width: visible ? VLCStyle.dp(38, VLCStyle.scale) : 0
+                height: windowButtonGroup.height
+                color: windowButtonGroup.color
+                hoverColor: windowButtonGroup.hoverColor
+                isThemeDark: theme.palette.isDark
+                iconTxt: (MainCtx.intfMainWindow.visibility === Window.FullScreen) ? VLCIcons.defullscreen : VLCIcons.fullscreen
+                T.ToolTip.visible: hovered
+                T.ToolTip.delay: VLCStyle.delayToolTipAppear
+                T.ToolTip.text: qsTr("Fullscreen")
+                onClicked: MainCtx.toggleInterfaceFullScreen()
             }
         }
     }
+
+    Item { id: pipBtn; property bool hovered: false; visible: false; width: 0; height: 0 }
+    Item { id: fsBtn; property bool hovered: false; visible: false; width: 0; height: 0 }
 }

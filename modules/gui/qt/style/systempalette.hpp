@@ -119,14 +119,14 @@ public:
     COLOR_DEFINITION(orange400, "#f89a06"); //FIXME name have been chosen randomly by me
     COLOR_DEFINITION(orange200, "#e29a06"); //FIXME name have been chosen randomly by me
 
-    COLOR_DEFINITION(darkGrey100, "#0F0F0F");
-    COLOR_DEFINITION(darkGrey200, "#1E1E1E");
-    COLOR_DEFINITION(darkGrey300, "#212121");
-    COLOR_DEFINITION(darkGrey400, "#242424");
-    COLOR_DEFINITION(darkGrey500, "#272727");
-    COLOR_DEFINITION(darkGrey600, "#2A2A2A");
+    COLOR_DEFINITION(darkGrey100, "#0D0D0D");
+    COLOR_DEFINITION(darkGrey200, "#141414");
+    COLOR_DEFINITION(darkGrey300, "#181818");
+    COLOR_DEFINITION(darkGrey400, "#1E1E1E");
+    COLOR_DEFINITION(darkGrey500, "#222222");
+    COLOR_DEFINITION(darkGrey600, "#282828");
     COLOR_DEFINITION(darkGrey700, "#2D2D2D");
-    COLOR_DEFINITION(darkGrey800, "#303030");
+    COLOR_DEFINITION(darkGrey800, "#333333");
 
     COLOR_DEFINITION(lightGrey100, "#FAFAFA");
     COLOR_DEFINITION(lightGrey200, "#F6F6F6");
@@ -170,6 +170,7 @@ signals:
 
 private:
     void updatePalette();
+    void syncAccentFromCtx();
 
     void makeLightPalette();
     void makeDarkPalette();

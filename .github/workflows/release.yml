@@ -1,0 +1,76 @@
+name: Build & Release VLC Redesigned (Win64)
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-win64:
+    name: Build & Package Win64 (App + Setup)
+    runs-on: ubuntu-latest
+    container:
+      image: registry.videolan.org/vlc-debian-win64-posix:20261109074440
+      options: --user root
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure packaging tools (nsis, zip, zstd, curl)
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq nsis zip zstd curl ca-certificates
+
+      - name: Determine prebuilt contrib SHA
+        id: contrib
+        run: |
+          sha="$(./extras/ci/get-contrib-sha.sh win64)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Using prebuilt win64 contrib SHA: $sha"
+
+      - name: Cache prebuilt win64 contribs
+        uses: actions/cache@v4
+        with:
+          path: contrib/contrib-win64
+          key: win64-contrib-${{ steps.contrib.outputs.sha }}
+
+      - name: Build VLC Redesigned (Win64)
+        env:
+          VLC_CONTRIB_SHA: ${{ steps.contrib.outputs.sha }}
+        run: |
+          mkdir -p build
+          cd build
+          ../extras/package/win32/build.sh -a x86_64 -p -l
+
+      - name: Package Portable ZIP and Setup EXE
+        run: |
+          cd build/win64
+          make -j"$(nproc)" package-win32-zip package-win32-exe
+          mkdir -p "$GITHUB_WORKSPACE/release-assets"
+          cp vlc-*-win64.zip "$GITHUB_WORKSPACE/release-assets/VLC-Redesigned-win64-portable.zip"
+          cp vlc-*-win64.exe "$GITHUB_WORKSPACE/release-assets/VLC-Redesigned-win64-setup.exe"
+          ls -lh "$GITHUB_WORKSPACE/release-assets"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}-${{ github.sha }}
+          name: VLC Redesigned (Build #${{ github.run_number }})
+          body: |
+            Automated Windows x64 build for commit `${{ github.sha }}`.
+
+            ### Downloads
+            - **Setup Installer:** `VLC-Redesigned-win64-setup.exe` — standard Windows installer (NSIS).
+            - **Portable App:** `VLC-Redesigned-win64-portable.zip` — extract and run `vlc.exe`.
+          make_latest: true
+          files: |
+            release-assets/VLC-Redesigned-win64-setup.exe
+            release-assets/VLC-Redesigned-win64-portable.zip

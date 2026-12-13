@@ -126,6 +126,19 @@ class MainCtx : public QObject, public QMLSingleton<MainCtx>
     Q_PROPERTY(bool canShowVideoPIP READ canShowVideoPIP CONSTANT FINAL)
     Q_PROPERTY(bool pinVideoControls READ pinVideoControls WRITE setPinVideoControls NOTIFY pinVideoControlsChanged FINAL)
     Q_PROPERTY(float pinOpacity READ pinOpacity WRITE setPinOpacity NOTIFY pinOpacityChanged FINAL)
+    Q_PROPERTY(int accentColorIndex READ accentColorIndex WRITE setAccentColorIndex NOTIFY accentColorChanged FINAL)
+    Q_PROPERTY(QColor accentColor READ accentColor WRITE setAccentColor NOTIFY accentColorChanged FINAL)
+    Q_PROPERTY(QVariantList accentColors READ accentColors CONSTANT FINAL)
+    Q_PROPERTY(bool quickPrefsVisible READ quickPrefsVisible WRITE setQuickPrefsVisible NOTIFY quickPrefsVisibleChanged FINAL)
+    Q_PROPERTY(int quickPrefsTab READ quickPrefsTab WRITE setQuickPrefsTab NOTIFY quickPrefsTabChanged FINAL)
+    Q_PROPERTY(int rightDrawerTab READ rightDrawerTab WRITE setRightDrawerTab NOTIFY rightDrawerTabChanged FINAL)
+    Q_PROPERTY(bool compactLibraryOpen READ compactLibraryOpen WRITE setCompactLibraryOpen NOTIFY compactLibraryOpenChanged FINAL)
+    Q_PROPERTY(bool hideUI READ hideUI WRITE setHideUI NOTIFY hideUIChanged FINAL)
+    Q_PROPERTY(QString activeProfileName READ activeProfileName WRITE setActiveProfileName NOTIFY activeProfileNameChanged FINAL)
+    Q_PROPERTY(QString shortcutOsdAction READ shortcutOsdAction NOTIFY shortcutOsdChanged FINAL)
+    Q_PROPERTY(QString shortcutOsdKey READ shortcutOsdKey NOTIFY shortcutOsdChanged FINAL)
+    Q_PROPERTY(int shortcutOsdSeq READ shortcutOsdSeq NOTIFY shortcutOsdChanged FINAL)
+    Q_PROPERTY(bool firstrunOpen READ firstrunOpen WRITE setFirstrunOpen NOTIFY firstrunOpenChanged FINAL)
     Q_PROPERTY(ControlbarProfileModel* controlbarProfileModel READ controlbarProfileModel CONSTANT FINAL)
     Q_PROPERTY(bool hasAcrylicSurface READ hasAcrylicSurface NOTIFY hasAcrylicSurfaceChanged FINAL)
     Q_PROPERTY(bool smoothScroll READ smoothScroll NOTIFY smoothScrollChanged FINAL)
@@ -259,6 +272,22 @@ public:
 
     inline bool pinVideoControls() const { return m_pinVideoControls; }
     inline float pinOpacity() const { return m_pinOpacity; }
+
+    Q_INVOKABLE QVariantList accentColors() const;
+    inline int accentColorIndex() const { return m_accentColorIndex; }
+    inline QColor accentColor() const { return m_accentColor; }
+    inline bool quickPrefsVisible() const { return m_quickPrefsVisible; }
+    inline int quickPrefsTab() const { return m_quickPrefsTab; }
+    inline int rightDrawerTab() const { return m_rightDrawerTab; }
+    inline bool compactLibraryOpen() const { return m_compactLibraryOpen; }
+    inline bool hideUI() const { return m_hideUI; }
+    inline QString activeProfileName() const { return m_activeProfileName; }
+    inline QString shortcutOsdAction() const { return m_shortcutOsdAction; }
+    inline QString shortcutOsdKey() const { return m_shortcutOsdKey; }
+    inline int shortcutOsdSeq() const { return m_shortcutOsdSeq; }
+    inline bool firstrunOpen() const { return m_firstrunOpen; }
+    Q_INVOKABLE void triggerShortcutOsd(const QString& action, const QString& key);
+    Q_INVOKABLE void completeFirstrun();
 
     inline ControlbarProfileModel* controlbarProfileModel() const { return m_controlbarProfileModel; }
     inline QUrl getDialogFilePath() const { return m_dialogFilepath; }
@@ -465,11 +494,25 @@ protected:
     bool                 m_pinVideoControls = false;
     float                m_pinOpacity       = 1.0f;
 
+    /* Redesign UI states */
+    int                  m_accentColorIndex = 0;
+    QColor               m_accentColor = QColor(0xFF, 0x88, 0x00);
+    bool                 m_quickPrefsVisible = false;
+    int                  m_quickPrefsTab = 0;
+    int                  m_rightDrawerTab = 0;
+    bool                 m_compactLibraryOpen = false;
+    bool                 m_hideUI = false;
+    QString              m_activeProfileName = QStringLiteral("Default");
+    QString              m_shortcutOsdAction;
+    QString              m_shortcutOsdKey;
+    int                  m_shortcutOsdSeq = 0;
+    bool                 m_firstrunOpen = false;
+
     bool                 m_useGlobalShortcuts = true;
     QUrl                 m_dialogFilepath; /* Last path used in dialogs */
 
     /* States */
-    double               m_playerPlaylistWidth = 120;
+    double               m_playerPlaylistWidth = 280;
     MainInterfaceModes   m_mainInterfaceModes = { MAININTERFACE_MODE_MAINDISPLAY };
     MainInterfaceMode    m_initialEffectiveMainInterfaceMode = MAININTERFACE_MODE_MAINDISPLAY;
 
@@ -535,6 +578,15 @@ public slots:
 
     void setPinVideoControls( bool );
     void setPinOpacity( float );
+    void setAccentColorIndex( int );
+    void setAccentColor( const QColor& );
+    void setQuickPrefsVisible( bool );
+    void setQuickPrefsTab( int );
+    void setRightDrawerTab( int );
+    void setCompactLibraryOpen( bool );
+    void setHideUI( bool );
+    void setActiveProfileName( const QString& );
+    void setFirstrunOpen( bool );
 
     void setbgCone(bool);
     void updateIntfScaleFactor();
@@ -596,6 +648,15 @@ signals:
 
     void pinVideoControlsChanged();
     void pinOpacityChanged();
+    void accentColorChanged();
+    void quickPrefsVisibleChanged();
+    void quickPrefsTabChanged();
+    void rightDrawerTabChanged();
+    void compactLibraryOpenChanged();
+    void hideUIChanged();
+    void activeProfileNameChanged();
+    void shortcutOsdChanged();
+    void firstrunOpenChanged();
 
     void hasAcrylicSurfaceChanged(bool);
 

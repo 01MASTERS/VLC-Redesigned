@@ -159,8 +159,11 @@ FocusScope {
         function onAskShow() {
             playerToolbarVisibilityFSM.askShow()
         }
+        function onQuickPrefsVisibleChanged() {
+            if (MainCtx.quickPrefsVisible && MainCtx.playqueuePanel.visible)
+                MainCtx.playqueuePanel.visible = false
+        }
     }
-
 
     Connections {
         target: MainCtx.playqueuePanel
@@ -170,10 +173,30 @@ FocusScope {
             playlistVisibility.updatePlaylistDocked()
         }
         function onVisibleChanged() {
+            if (MainCtx.playqueuePanel.visible && MainCtx.quickPrefsVisible)
+                MainCtx.quickPrefsVisible = false
             playlistVisibility.updatePlaylistVisible()
         }
     }
 
+    Loader {
+        id: rootBookmarkActionHelper
+        active: MainCtx.mediaLibraryAvailable
+        source: "qrc:///qt/qml/VLC/MediaLibrary/MLBookmarkHelper.qml"
+    }
+
+    Shortcut {
+        sequence: "Ctrl+B"
+        enabled: Player.isStarted && !MainCtx.mediaLibraryAvailable
+        onActivated: {
+            if (rootBookmarkActionHelper.item)
+                rootBookmarkActionHelper.item.add()
+            MainCtx.quickPrefsVisible = false
+            MainCtx.rightDrawerTab = 1
+            MainCtx.playqueuePanel.visible = true
+            MainCtx.triggerShortcutOsd(qsTr("Add Bookmark"), "Ctrl + B")
+        }
+    }
 
     Loader {
         id: playerSpecializationLoader
@@ -181,8 +204,11 @@ FocusScope {
         objectName: "playerSpecializationLoader"
 
         anchors {
-            left: parent.left
-            right: parent.right
+            left: (typeof compactLibraryDrawer !== "undefined" && compactLibraryDrawer.visible)
+                  ? compactLibraryDrawer.right : parent.left
+            right: playlistpopup.visible
+                   ? playlistpopup.left
+                   : (quickPrefsDrawerLoader.visible ? quickPrefsDrawerLoader.left : parent.right)
             top: (MainCtx.hasEmbededVideo && rootPlayer._controlsUnderVideo) ? topBar.bottom : parent.top
             bottom: (MainCtx.hasEmbededVideo && rootPlayer._controlsUnderVideo) ? controlBar.top : parent.bottom
         }
@@ -676,14 +702,14 @@ FocusScope {
                             Binding on visible {
                                 delayed: true
                                 when: albumLabel.componentCompleted
-                                value: centerContent.height > (albumLabel.y + albumLabel.height)
+                                value: Redesign.showMetadataInPlayer && centerContent.height > (albumLabel.y + albumLabel.height)
                             }
 
-                            text: Player.album
+                            text: Player.title || Player.name || Player.album
                             font.pixelSize: VLCStyle.fontSize_xxlarge
                             horizontalAlignment: Text.AlignHCenter
                             color: centerTheme.fg.primary
-                            Accessible.description: qsTr("album")
+                            Accessible.description: qsTr("title")
 
                             property bool componentCompleted: false
 
@@ -701,13 +727,15 @@ FocusScope {
                             Binding on visible {
                                 delayed: true
                                 when: artistLabel.componentCompleted
-                                value: centerContent.height > (artistLabel.y + artistLabel.height)
+                                value: Redesign.showMetadataInPlayer && centerContent.height > (artistLabel.y + artistLabel.height)
                             }
 
-                            text: Player.artist
-                            font.weight: Font.Light
+                            text: (Player.artist !== "" && Player.album !== "")
+                                  ? (Player.artist + " \u00B7 " + Player.album)
+                                  : (Player.artist || Player.album)
+                            font.weight: Font.Normal
                             horizontalAlignment: Text.AlignHCenter
-                            color: centerTheme.fg.primary
+                            color: centerTheme.fg.secondary
                             Accessible.description: qsTr("artist")
 
                             property bool componentCompleted: false
@@ -946,13 +974,9 @@ FocusScope {
                  ? rootPlayer.width - playlistpopup.width
                  : rootPlayer.width
 
-        // NOTE: With pinned controls, the top controls are hidden when switching to
-        //       fullScreen. Except when resume is visible
-        visible: (MainCtx.pinVideoControls === false
-                  ||
-                  MainCtx.intfMainWindow.visibility !== Window.FullScreen
-                  ||
-                  resumeVisible)
+        // Respect Hide UI (Ctrl+\) and fullscreen auto-hide smoothly via FadeControllerStateGroup
+        visible: !MainCtx.hideUI
+        enabled: !MainCtx.hideUI
 
         focus: true
         title: Player.title
@@ -1184,6 +1208,50 @@ FocusScope {
         }
     }
 
+    // Non-blocking Left Compact Library Drawer (Area 5)
+    Loader {
+        id: compactLibraryDrawer
+
+        anchors {
+            top: (rootPlayer._controlsUnderVideo) ? topBar.bottom : parent.top
+            left: parent.left
+            bottom: controlBar.visible ? controlBar.top : parent.bottom
+            topMargin: rootPlayer._controlsUnderVideo ? 0 : (topBar.visible ? topBar.reservedHeight : 0)
+        }
+
+        z: 8
+        active: MainCtx.compactLibraryOpen && !MainCtx.hideUI
+        visible: active && status === Loader.Ready
+        width: visible && item ? item.implicitWidth : 0
+        source: "qrc:///qt/qml/VLC/MediaLibrary/CompactLibraryDrawer.qml"
+        onLoaded: {
+            item.width = Qt.binding(function() { return compactLibraryDrawer.width })
+            item.height = Qt.binding(function() { return compactLibraryDrawer.height })
+        }
+    }
+
+    // Non-blocking Right Quick Preferences Drawer (Area 3)
+    Loader {
+        id: quickPrefsDrawerLoader
+
+        anchors {
+            top: (rootPlayer._controlsUnderVideo) ? topBar.bottom : parent.top
+            right: parent.right
+            bottom: controlBar.visible ? controlBar.top : parent.bottom
+            topMargin: rootPlayer._controlsUnderVideo ? 0 : (topBar.visible ? topBar.reservedHeight : 0)
+        }
+
+        z: 8
+        active: MainCtx.quickPrefsVisible && !MainCtx.hideUI
+        visible: active && status === Loader.Ready
+        width: visible && item ? item.implicitWidth : 0
+        source: "qrc:///qt/qml/VLC/Player/QuickPreferencesDrawer.qml"
+        onLoaded: {
+            item.width = Qt.binding(function() { return quickPrefsDrawerLoader.width })
+            item.height = Qt.binding(function() { return quickPrefsDrawerLoader.height })
+        }
+    }
+
     Dialogs {
         z: 10
         bgContent: rootPlayer
@@ -1278,6 +1346,95 @@ FocusScope {
         }
     }
 
+    // Floating Bottom-Center Resume Playback Pill (matching 13_resume_notification.png)
+    ResumeDialog {
+        id: resumeOverlay
+
+        z: 15
+        anchors.bottom: controlBar.top
+        anchors.bottomMargin: VLCStyle.dp(14, VLCStyle.scale)
+        anchors.horizontalCenter: parent.horizontalCenter
+        maxWidth: Math.min(rootPlayer.width - VLCStyle.dp(32, VLCStyle.scale), VLCStyle.dp(540, VLCStyle.scale))
+
+        colorContext.palette: windowTheme.palette
+
+        onVisibleChanged: {
+            rootPlayer.lockUnlockAutoHide(visible)
+        }
+    }
+
+    // Top-Right Keyboard Shortcut OSD Feedback Pill (matching 39_osd_shortcut_hint.png)
+    Rectangle {
+        id: shortcutOsdPill
+
+        z: 20
+        anchors.top: topBar.visible ? topBar.bottom : parent.top
+        anchors.right: playlistpopup.visible ? playlistpopup.left : parent.right
+        anchors.topMargin: VLCStyle.dp(14, VLCStyle.scale)
+        anchors.rightMargin: VLCStyle.dp(18, VLCStyle.scale)
+
+        visible: opacity > 0.01
+        opacity: 0.0
+        implicitWidth: shortcutOsdRow.implicitWidth + VLCStyle.dp(24, VLCStyle.scale)
+        implicitHeight: VLCStyle.dp(36, VLCStyle.scale)
+        radius: VLCStyle.dialog_radius
+        color: windowTheme.palette.isDark ? Qt.rgba(0.08, 0.08, 0.09, 0.92) : Qt.rgba(0.97, 0.97, 0.98, 0.95)
+        border.width: 1
+        border.color: windowTheme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+
+        Behavior on opacity {
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
+
+        Timer {
+            id: shortcutOsdTimer
+            interval: 1500
+            onTriggered: shortcutOsdPill.opacity = 0.0
+        }
+
+        Connections {
+            target: MainCtx
+            function onShortcutOsdChanged() {
+                if (!Redesign.shortcutOsdEnabled || MainCtx.shortcutOsdAction === "")
+                    return
+                shortcutOsdPill.opacity = 1.0
+                shortcutOsdTimer.restart()
+            }
+        }
+
+        RowLayout {
+            id: shortcutOsdRow
+            anchors.centerIn: parent
+            spacing: VLCStyle.dp(10, VLCStyle.scale)
+
+            T.Label {
+                text: MainCtx.shortcutOsdAction
+                color: windowTheme.fg.primary
+                font.pixelSize: VLCStyle.fontSize_normal
+                font.weight: Font.Medium
+            }
+
+            Rectangle {
+                visible: MainCtx.shortcutOsdKey !== ""
+                radius: VLCStyle.dp(5, VLCStyle.scale)
+                color: windowTheme.palette.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08)
+                border.width: 1
+                border.color: windowTheme.palette.isDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.15)
+                implicitWidth: keyLabel.implicitWidth + VLCStyle.dp(14, VLCStyle.scale)
+                implicitHeight: VLCStyle.dp(22, VLCStyle.scale)
+
+                T.Label {
+                    id: keyLabel
+                    anchors.centerIn: parent
+                    text: MainCtx.shortcutOsdKey
+                    color: windowTheme.fg.primary
+                    font.pixelSize: VLCStyle.fontSize_small
+                    font.weight: Font.DemiBold
+                }
+            }
+        }
+    }
+
     ControlBar {
         id: controlBar
 
@@ -1322,7 +1479,7 @@ FocusScope {
         //initial state value is "", using a binding avoid animation on startup
         Binding on state {
             when: playerToolbarVisibilityFSM.started
-            value: (playerToolbarVisibilityFSM.isVisible || rootPlayer._controlsUnderVideo) ? "visible" : "hidden"
+            value: (!MainCtx.hideUI && (playerToolbarVisibilityFSM.isVisible || rootPlayer._controlsUnderVideo)) ? "visible" : "hidden"
         }
 
         onRequestLockUnlockAutoHide: (lock) => rootPlayer.lockUnlockAutoHide(lock)

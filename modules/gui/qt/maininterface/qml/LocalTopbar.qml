@@ -256,11 +256,15 @@ T.ToolBar {
                     Navigation.parentItem: playqueueButtonsTop
                     Navigation.leftItem: playlistBtn
 
-                    onClicked: contextMenu.popup(this.mapToGlobal(0, height))
+                    onClicked: {
+                        if (contextMenu.visible)
+                            contextMenu.close()
+                        else
+                            contextMenu.popup(this, 0, height + VLCStyle.dp(4, VLCStyle.scale))
+                    }
 
-                    Menus.QmlGlobalMenu {
+                    Menus.ConsolidatedTopMenu {
                         id: contextMenu
-                        ctx: MainCtx
                     }
                 }
             }

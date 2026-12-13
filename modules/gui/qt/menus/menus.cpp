@@ -49,6 +49,7 @@
 #include "util/varchoicemodel.hpp"
 #include "util/color_scheme_model.hpp"
 #include "util/colorizedsvgicon.hpp"
+#include "util/redesign_controller.hpp"
 #include "medialibrary/medialib.hpp"
 #include "medialibrary/mlrecentmediamodel.hpp"
 #include "medialibrary/mlbookmarkmodel.hpp"
@@ -595,27 +596,45 @@ void VLCMenuBar::PopupMenuPlaylistEntries( QMenu *menu, qt_intf_t *p_intf )
         action = addMPLStaticEntry( menu, qtr( "Pause" ),
                 ":/menu/ic_pause_filled.svg", &PlaylistController::togglePlayPause );
     }
+    action->setShortcut( QKeySequence( Qt::Key_Space ) );
+    action->setShortcutVisibleInContextMenu( true );
 
     /* Stop */
     action = addMPLStaticEntry( menu, qtr( "&Stop" ),
             ":/menu/ic_fluent_stop.svg", &PlaylistController::stop );
+    action->setShortcut( QKeySequence( Qt::Key_S ) );
+    action->setShortcutVisibleInContextMenu( true );
     if( !hasInput )
         action->setEnabled( false );
 
     /* Next / Previous */
     bool bPlaylistEmpty = THEMPL->isEmpty();
-    QAction* previousAction = addMPLStaticEntry( menu, qtr( "Pre&vious" ),
+    QAction* previousAction = addMPLStaticEntry( menu, qtr( "Pre&vious Item" ),
             ":/menu/ic_fluent_previous.svg", &PlaylistController::prev );
+    previousAction->setShortcut( QKeySequence( Qt::Key_P ) );
+    previousAction->setShortcutVisibleInContextMenu( true );
     previousAction->setEnabled( !bPlaylistEmpty );
     connect( THEMPL, &PlaylistController::isEmptyChanged, previousAction, &QAction::setDisabled);
 
-    QAction* nextAction = addMPLStaticEntry( menu, qtr( "Ne&xt" ),
+    QAction* nextAction = addMPLStaticEntry( menu, qtr( "Ne&xt Item" ),
             ":/menu/ic_fluent_next.svg", &PlaylistController::next );
+    nextAction->setShortcut( QKeySequence( Qt::Key_N ) );
+    nextAction->setShortcutVisibleInContextMenu( true );
     nextAction->setEnabled( !bPlaylistEmpty );
     connect( THEMPL, &PlaylistController::isEmptyChanged, nextAction, &QAction::setDisabled);
     action = addMIMStaticEntry( menu, qtr( "Record" ), ":/menu/ic_fluent_record.svg", &PlayerController::toggleRecord );
+    action->setShortcut( QKeySequence( Qt::Key_R ) );
+    action->setShortcutVisibleInContextMenu( true );
     if( !hasInput )
         action->setEnabled( false );
+    if( p_intf && p_intf->p_mi )
+    {
+        QAction *hideUiAct = menu->addAction(
+            p_intf->p_mi->hideUI() ? qtr( "Show UI" ) : qtr( "Hide UI" ),
+            [mi = p_intf->p_mi]() { mi->setHideUI( !mi->hideUI() ); } );
+        hideUiAct->setShortcut( QKeySequence( QStringLiteral("Ctrl+\\") ) );
+        hideUiAct->setShortcutVisibleInContextMenu( true );
+    }
     menu->addSeparator();
 }
 
@@ -741,127 +760,103 @@ QMenu* VLCMenuBar::MiscPopupMenu( qt_intf_t *p_intf, bool show )
 /* Main Menu that sticks everything together  */
 QMenu* VLCMenuBar::PopupMenu( qt_intf_t *p_intf, bool show )
 {
-    /* */
     QMenu* menu = new VLCMenu(p_intf);
     input_item_t* p_input = THEMIM->getInput();
     QAction *action;
-    bool b_isFullscreen = false;
+
+    if( p_intf && p_intf->p_mi && p_intf->p_mi->getColorScheme() &&
+        p_intf->p_mi->getColorScheme()->currentScheme() != ColorSchemeModel::Day )
+    {
+        menu->setStyleSheet( QStringLiteral(
+            "QMenu { background-color: #161616; color: #EAEAEA; border: 1px solid #2A2A2A; border-radius: 8px; padding: 6px; }"
+            "QMenu::item { padding: 7px 14px; border-radius: 5px; }"
+            "QMenu::item:selected { background-color: #262626; color: #FFFFFF; }"
+            "QMenu::separator { height: 1px; background: #262626; margin: 5px 8px; }" ) );
+    }
 
     PopupMenuPlaylistEntries( menu, p_intf );
-    menu->addSeparator();
 
     if( p_input )
     {
         QMenu *submenu;
-        SharedVOutThread p_vout = THEMIM->getVout();
 
-        /* Add a fullscreen switch button, since it is the most used function */
-        if( p_vout )
-        {
-            menu->addAction(new BooleanPropertyAction(qtr( "&Fullscreen" ), THEMIM, "fullscreen", menu) );
-            menu->addSeparator();
-        }
-
-        /* Input menu */
-
-        /* Audio menu */
-        submenu = new QMenu( menu );
-        AudioMenu( submenu );
-        action = menu->addMenu( submenu );
-        action->setText( qtr( "&Audio" ) );
-        if( action->menu()->isEmpty() )
-            action->setEnabled( false );
-
-        /* Video menu */
-        submenu = new QMenu( menu );
-        VideoMenu( submenu );
-        action = menu->addMenu( submenu );
-        action->setText( qtr( "&Video" ) );
-        if( action->menu()->isEmpty() )
-            action->setEnabled( false );
-
-        /* Subtitles menu */
-        submenu = new QMenu( menu );
-        SubtitleMenu( submenu, true );
-        action = menu->addMenu( submenu );
-        action->setText( qtr( "Subti&tle") );
-
-        /* Playback menu for chapters */
         submenu = new QMenu( menu );
         NavigMenu( p_intf, submenu );
         action = menu->addMenu( submenu );
         action->setText( qtr( "&Playback" ) );
+        action->setIcon( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/ic_fluent_play_filled.svg", menu ) );
         if( action->menu()->isEmpty() )
             action->setEnabled( false );
+
+        submenu = new QMenu( menu );
+        VideoMenu( submenu );
+        action = menu->addMenu( submenu );
+        action->setText( qtr( "&Video" ) );
+        action->setIcon( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/movie.svg", menu ) );
+        if( action->menu()->isEmpty() )
+            action->setEnabled( false );
+
+        submenu = new QMenu( menu );
+        AudioMenu( submenu );
+        action = menu->addMenu( submenu );
+        action->setText( qtr( "&Audio" ) );
+        action->setIcon( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/volume-high.svg", menu ) );
+        if( action->menu()->isEmpty() )
+            action->setEnabled( false );
+
+        submenu = new QMenu( menu );
+        SubtitleMenu( submenu, true );
+        action = menu->addMenu( submenu );
+        action->setText( qtr( "Subti&tle" ) );
     }
 
     menu->addSeparator();
 
-    /* Add some special entries for windowed mode: Interface Menu */
-    if( !b_isFullscreen )
+    action = menu->addAction(
+        ColorizedSvgIcon::colorizedIconForWidget( ":/menu/preferences.svg", menu ),
+        qtr( "More Settings" ),
+        []() {
+            if( auto *rc = RedesignController::getInstance() )
+                rc->openSettings( 0 );
+            else
+                THEDP->prefsDialog();
+        } );
+    action->setShortcut( QKeySequence( QStringLiteral("Ctrl+P") ) );
+    action->setShortcutVisibleInContextMenu( true );
+
+    QMenu *plSubmenu = new QMenu( qtr( "Play&list" ), menu );
+    plSubmenu->setIcon( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/ic_playlist.svg", menu ) );
+    if( p_intf && p_intf->p_mi )
     {
-        if( p_intf->b_isDialogProvider )
-        {
-            // same as Tool menu but with extra entries
-            QMenu* submenu = new QMenu( qtr( "Interface" ), menu );
-            ToolsMenu( p_intf, submenu );
-            submenu->addSeparator();
+        QAction *qAct = plSubmenu->addAction( qtr( "Show Play Queue" ) );
+        qAct->setCheckable( true );
+        qAct->setChecked( p_intf->p_mi->getPlayqueuePanel()->isVisible() );
+        connect( qAct, &QAction::triggered, p_intf->p_mi->getPlayqueuePanel(), &SidePanelCtx::setVisible );
+    }
+    addDPStaticEntry( plSubmenu, qtr( "&Save Playlist to File..." ), ":/menu/download.svg", &DialogsProvider::savePlayingToPlaylist, "Ctrl+Y" );
+    QAction *clrAct = plSubmenu->addAction( qtr( "Clear Queue" ), THEMPL, &PlaylistController::clear );
+    clrAct->setEnabled( !THEMPL->isEmpty() );
+    menu->addMenu( plSubmenu );
 
-            vlc_object_t* p_object = vlc_object_parent(p_intf->intf);
-
-            /* Open skin dialog box */
-            if (var_Type(p_object, "intf-skins-interactive") & VLC_VAR_ISCOMMAND)
-            {
-                QAction* openSkinAction = new QAction(qtr("Open skin..."), menu);
-                openSkinAction->setShortcut( QKeySequence( "Ctrl+Shift+S" ));
-                connect(openSkinAction, &QAction::triggered, [=]() {
-                    var_TriggerCallback(p_object, "intf-skins-interactive");
-                });
-                submenu->addAction(openSkinAction);
-            }
-
-            VLCVarChoiceModel* skinmodel = new VLCVarChoiceModel(p_object, "intf-skins", submenu);
-            CheckableListMenu* skinsubmenu = new CheckableListMenu(qtr("Interface"), skinmodel, QActionGroup::ExclusionPolicy::ExclusiveOptional, submenu);
-            submenu->addMenu(skinsubmenu);
-
-            submenu->addSeparator();
-
-            /* list of extensions */
-            ExtensionsMenu( p_intf, submenu );
-
-            menu->addMenu( submenu );
-        }
+    QMenu *openmenu = new QMenu( qtr( "Open Media" ), menu );
+    addDPStaticEntry( openmenu, qfut( I_OP_OPF ), ":/menu/file.svg", &DialogsProvider::openFileDialog );
+    addDPStaticEntry( openmenu, qfut( I_OP_OPDIR ), ":/menu/folder.svg", &DialogsProvider::PLOpenDir );
+    addDPStaticEntry( openmenu, qtr( "Open &Disc..." ), ":/menu/disc.svg", &DialogsProvider::openDiscDialog );
+    QAction *netAct = openmenu->addAction( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/network.svg", openmenu ), qtr( "Open &Network Stream..." ), []() {
+        if( auto *rc = RedesignController::getInstance() )
+            rc->openNetworkStreamDialog();
         else
-        {
-            QMenu* toolsMenu = new QMenu( qtr( "Tool&s" ), menu );
-            ToolsMenu( p_intf, toolsMenu );
-            menu->addMenu( toolsMenu );
+            THEDP->openNetDialog();
+    } );
+    Q_UNUSED( netAct );
+    addDPStaticEntry( openmenu, qtr( "Open &Capture Device..." ), ":/menu/capture-card.svg", &DialogsProvider::openCaptureDialog );
+    menu->addMenu( openmenu );
 
-            QMenu* viewMenu = new QMenu( qtr( "V&iew" ), menu );
-            ViewMenu( p_intf, viewMenu );
-            menu->addMenu( viewMenu );
-        }
-    }
+    menu->addSeparator();
 
-    /* Static entries for ending, like open */
-    if( p_intf->b_isDialogProvider )
-    {
-
-        QMenu* openmenu = new QMenu( qtr( "Open Media" ), menu );
-        FileMenu( p_intf, openmenu );
-        menu->addMenu( openmenu );
-
-        menu->addSeparator();
-
-        QMenu* helpmenu = new QMenu( qtr( "Help" ), menu );
-        HelpMenu( p_intf, helpmenu );
-        menu->addMenu( helpmenu );
-
-        addDPStaticEntry( menu, qtr( "Quit" ), ":/menu/exit.svg",
-                          &DialogsProvider::quit, "Ctrl+Q", QAction::QuitRole );
-    }
-    else
-        PopupMenuStaticEntries( menu );
+    QAction *quitAct = addDPStaticEntry( menu, qtr( "Quit VLC" ), ":/menu/exit.svg",
+                      &DialogsProvider::quit, "Ctrl+Q", QAction::QuitRole );
+    quitAct->setShortcutVisibleInContextMenu( true );
 
     if( show )
         menu->popup( QCursor::pos() );

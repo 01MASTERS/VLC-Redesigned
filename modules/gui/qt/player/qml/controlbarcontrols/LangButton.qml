@@ -1,5 +1,5 @@
 /*****************************************************************************
- * Copyright (C) 2021 VLC authors and VideoLAN
+ * Copyright (C) 2021-2026 VLC authors and VideoLAN
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,16 +19,15 @@
 import QtQuick
 import QtQuick.Templates as T
 
-
 import VLC.Widgets as Widgets
 import VLC.Style
 import VLC.Player
 import VLC.Util
 
-Widgets.IconToolButton {
+T.ToolButton {
     id: root
 
-    // Proprerties
+    property bool paintOnly: false
 
     readonly property var _parentItem: {
         if ((typeof rootPlayer !== 'undefined') && (rootPlayer !== null))
@@ -37,34 +36,65 @@ Widgets.IconToolButton {
             return g_mainDisplay
     }
 
-    // Signals
-
     signal requestLockUnlockAutoHide(bool lock)
     signal menuOpened(var menu)
 
-    // Settings
-
-    text: VLCIcons.audiosub
-
-    enabled: menuLoader.status === Loader.Ready
-
-    description: qsTr("Languages and tracks")
-
+    Accessible.name: qsTr("Subtitles & Tracks")
+    Accessible.role: Accessible.Button
     AccessibleCompat.id: "langButton"
 
-    // Events
+    enabled: !paintOnly && menuLoader.status === Loader.Ready
+    flat: true
+    padding: 0
+    implicitWidth: VLCStyle.dp(28, VLCStyle.scale)
+    implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
 
-    onClicked: menuLoader.item.visible ? menuLoader.item.close() : menuLoader.item.open()
+    T.ToolTip.visible: hovered || visualFocus
+    T.ToolTip.delay: VLCStyle.delayToolTipAppear
+    T.ToolTip.text: qsTr("Subtitles & Tracks")
 
-    // Children
+    readonly property ColorContext colorContext: ColorContext {
+        id: theme
+        colorSet: ColorContext.ToolButton
+        enabled: root.enabled || root.paintOnly
+        hovered: root.hovered
+        focused: root.visualFocus
+        pressed: root.down
+    }
+
+    onClicked: {
+        if (menuLoader.item.visible) {
+            menuLoader.item.close()
+        } else {
+            menuLoader.item.initialTab = "subtitles"
+            menuLoader.item.open()
+        }
+    }
+
+    background: Widgets.AnimatedBackground {
+        radius: VLCStyle.button_radius
+        color: root.checked || (menuLoader.item?.visible ?? false) || root.hovered
+               ? Qt.alpha(theme.fg.primary, 0.1) : "transparent"
+    }
+
+    contentItem: Item {
+        Image {
+            anchors.centerIn: parent
+            width: VLCStyle.dp(18, VLCStyle.scale)
+            height: VLCStyle.dp(18, VLCStyle.scale)
+            sourceSize: Qt.size(width * 2, height * 2)
+            source: SVGColorImage.colorize("qrc:///twotone/subtitles_cc.svg")
+                        .color1((menuLoader.item?.visible ?? false) ? theme.accent : theme.fg.primary)
+                        .uri()
+        }
+    }
 
     Loader {
         id: menuLoader
-
         sourceComponent: TracksMenu {
             id: menu
-
             parent: root
+            initialTab: "subtitles"
 
             readonly property rect _viewRect: visible
                 ? root.mapFromItem(root._parentItem,
@@ -74,7 +104,7 @@ Widgets.IconToolButton {
             width: Math.min(preferredWidth ?? root._parentItem.width, root._parentItem.width)
             x: _viewRect.x
             y: _viewRect.y + _viewRect.height - height
-            z: 1
+            z: 10
 
             focus: true
             closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
@@ -83,7 +113,6 @@ Widgets.IconToolButton {
                 root.requestLockUnlockAutoHide(true)
                 root.menuOpened(menu)
             }
-
             onClosed: {
                 root.requestLockUnlockAutoHide(false)
                 root.forceActiveFocus()
@@ -93,7 +122,7 @@ Widgets.IconToolButton {
     }
 
     function forceUnlock() {
-        if((menuLoader)&&(menuLoader.item))
+        if (menuLoader && menuLoader.item)
             menuLoader.item.close()
     }
 }

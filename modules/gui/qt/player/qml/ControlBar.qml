@@ -26,6 +26,7 @@ import VLC.MainInterface
 import VLC.Style
 import VLC.Widgets as Widgets
 import VLC.Player
+import VLC.PlayerControls
 import VLC.Util
 
 T.Pane {
@@ -42,16 +43,21 @@ T.Pane {
     implicitHeight: Math.max(implicitBackgroundHeight + bottomInset,
                              implicitContentHeight + topPadding + bottomPadding)
 
-    topInset: sliderY
+    topInset: root._singleRowMode ? 0 : sliderY
 
     bottomPadding: VLCStyle.margin_xsmall
 
     readonly property real sliderY: mapFromItem(contentItem, 0, contentItem.sliderY).y
     property int textPosition: ControlBar.TimeTextPosition.AboveSlider
     property int identifier: -1
-    property real sliderHeight: VLCStyle.heightBar_xxsmall
+    property real sliderHeight: (identifier === PlayerControlbarModel.Miniplayer)
+                                ? VLCStyle.heightBar_xxsmall
+                                : VLCStyle.seekbar_height
     property real bookmarksHeight: VLCStyle.controlBarBookmarksHeight
     property bool showRemainingTime: true
+
+    readonly property bool _singleRowMode: (identifier !== PlayerControlbarModel.Miniplayer)
+                                           && !(contentItem.playerControlLayout?.model?.center?.count > 0)
 
     property var menu: undefined
 
@@ -117,9 +123,9 @@ T.Pane {
     }
 
     contentItem: ColumnLayout {
-        spacing: VLCStyle.margin_xsmall
+        spacing: root._singleRowMode ? 0 : VLCStyle.margin_xsmall
 
-        readonly property real sliderY: row2.y
+        readonly property real sliderY: root._singleRowMode ? singleRowContainer.y : row2.y
 
         property alias trackPositionSlider: trackPositionSlider
 
@@ -131,7 +137,9 @@ T.Pane {
             T.Label {
                 id: mediaTime
 
-                Layout.preferredWidth: (textPosition === ControlBar.TimeTextPosition.LeftRightSlider) ? timeTextMetrics.width : -1
+                Layout.preferredWidth: (root._singleRowMode || textPosition === ControlBar.TimeTextPosition.LeftRightSlider)
+                                       ? timeTextMetrics.width : -1
+                Layout.alignment: Qt.AlignVCenter
 
                 text: {
                     const length = Player.length
@@ -153,86 +161,188 @@ T.Pane {
                 anchors.left: (parent === pseudoRow) ? parent.left : undefined
                 anchors.verticalCenter: (parent === pseudoRow) ? parent.verticalCenter : undefined
             },
-            T.Label {
-                id: mediaRemainingTime
+            RowLayout {
+                id: mediaRemainingTimeRow
 
-                Layout.preferredWidth: (textPosition === ControlBar.TimeTextPosition.LeftRightSlider) ? timeTextMetrics.width : -1
-
-                readonly property bool showRemainingTime: (MainCtx.showRemainingTime && Player.remainingTime.valid())
-
-                text: showRemainingTime
-                      ? "-" + Player.remainingTime.formatHMS()
-                      : Player.length.formatHMS()
-                color: mediaTime.color
-                font: timeTextMetrics.font
-                horizontalAlignment: Text.AlignHCenter
-
-                visible: root.showRemainingTime
-
-                // TODO: Do not use `Binding` when minimum Qt is 6.12:
-                Binding {
-                    target: mediaRemainingTime
-                    property: "mutabilityGroup"
-                    when: (mediaRemainingTime.mutabilityGroup !== undefined)
-                    value: ((Player.playingState === Player.PLAYING_STATE_PLAYING) &&
-                            mediaRemainingTime.showRemainingTime) ? Item.ModerateMutabilityGroup
-                                                                  : Item.StaticMutabilityGroup
-                }
+                Layout.alignment: Qt.AlignVCenter
+                spacing: VLCStyle.dp(2, VLCStyle.scale)
+                visible: root._singleRowMode || root.showRemainingTime
 
                 anchors.right: (parent === pseudoRow) ? parent.right : undefined
                 anchors.verticalCenter: (parent === pseudoRow) ? parent.verticalCenter : undefined
 
-                TapHandler {
-                    onTapped: (eventPoint, button) => {
-                        MainCtx.showRemainingTime = !MainCtx.showRemainingTime
+                T.Label {
+                    id: mediaRemainingTime
+
+                    Layout.preferredWidth: (root._singleRowMode || textPosition === ControlBar.TimeTextPosition.LeftRightSlider)
+                                           ? timeTextMetrics.width : -1
+
+                    readonly property bool showRemainingTime: (MainCtx.showRemainingTime && Player.remainingTime.valid())
+
+                    text: showRemainingTime
+                          ? "-" + Player.remainingTime.formatHMS()
+                          : Player.length.formatHMS()
+                    color: mediaTime.color
+                    font: timeTextMetrics.font
+                    horizontalAlignment: Text.AlignHCenter
+
+                    // TODO: Do not use `Binding` when minimum Qt is 6.12:
+                    Binding {
+                        target: mediaRemainingTime
+                        property: "mutabilityGroup"
+                        when: (mediaRemainingTime.mutabilityGroup !== undefined)
+                        value: ((Player.playingState === Player.PLAYING_STATE_PLAYING) &&
+                                mediaRemainingTime.showRemainingTime) ? Item.ModerateMutabilityGroup
+                                                                      : Item.StaticMutabilityGroup
+                    }
+
+                    TapHandler {
+                        onTapped: (eventPoint, button) => {
+                            MainCtx.showRemainingTime = !MainCtx.showRemainingTime
+                        }
+                    }
+
+                    HoverHandler {
+                        id: mediaRemainingTimeHover
+                    }
+
+                    Widgets.ToolTipExt {
+                        visible: mediaRemainingTimeHover.hovered && MainCtx.showRemainingTime && Player.rate !== 1
+                        delay: VLCStyle.delayToolTipAppear
+                        text: {
+                            if (!visible)
+                                return ""
+
+                            const playbackSpeed = Math.abs(Player.rate)
+                            const adjustedRemainingTime = Player.remainingTime.scale(1 / playbackSpeed)
+                                ? Player.remainingTime.scale(1 / playbackSpeed)
+                                : Player.remainingTime
+
+                            return qsTr("%1 (%2x)")
+                                .arg(adjustedRemainingTime.formatHMS())
+                                .arg(+Player.rate.toFixed(2))
+                        }
+
+                        x: (parent.width - width) / 2
                     }
                 }
 
-                HoverHandler {
-                    id: mediaRemainingTimeHover
-                }
-
-                Widgets.ToolTipExt {
-                    visible: mediaRemainingTimeHover.hovered && MainCtx.showRemainingTime && Player.rate !== 1
-                    delay: VLCStyle.delayToolTipAppear
-                    text: {
-                        if (!visible)
-                            return ""
-
-                        const playbackSpeed = Math.abs(Player.rate)
-                        const adjustedRemainingTime = Player.remainingTime.scale(1 / playbackSpeed)
-                            ? Player.remainingTime.scale(1 / playbackSpeed)
-                            : Player.remainingTime
-
-                        return qsTr("%1 (%2x)")
-                            .arg(adjustedRemainingTime.formatHMS())
-                            .arg(+Player.rate.toFixed(2))
+                // Asterisk indicator shown beside duration when subtitle sync was manually nudged (matching 09_subtitle_timeline_nudge.png)
+                T.Label {
+                    visible: Redesign.subTimingModified
+                    text: "*"
+                    color: theme.accent
+                    font.pixelSize: VLCStyle.fontSize_normal
+                    font.weight: Font.Bold
+                    TapHandler {
+                        onTapped: {
+                            Player.subtitleDelayMS = 0
+                            Redesign.markSubtitleTimingModified(false)
+                        }
                     }
-
-                    x: (parent.width - width) / 2
+                    T.ToolTip.visible: subModHover.hovered
+                    T.ToolTip.delay: VLCStyle.delayToolTipAppear
+                    T.ToolTip.text: qsTr("Subtitle timing modified (%1 ms). Click to reset.").arg(Player.subtitleDelayMS)
+                    HoverHandler { id: subModHover }
                 }
             },
-            SliderBar {
-                id: trackPositionSlider
-
-                barHeight: root.sliderHeight
-
-                Accessible.role: Accessible.Slider
-                Accessible.name: qsTr("Progress")
-                AccessibleCompat.id: "progressSlider"
+            RowLayout {
+                id: seekCluster
 
                 Layout.fillWidth: true
-                enabled: Player.playingState === Player.PLAYING_STATE_PLAYING || Player.playingState === Player.PLAYING_STATE_PAUSED
+                Layout.alignment: Qt.AlignVCenter
+                spacing: VLCStyle.dp(4, VLCStyle.scale)
 
-                Navigation.parentItem: root
-                Navigation.downItem: playerControlLayout
+                readonly property bool showNudgeButtons: root._singleRowMode
+                                                         && trackPositionSlider.hasSubtitlesSelected
+                                                         && (nudgeHover.hovered || Redesign.subTimingModified)
 
-                activeFocusOnTab: true
+                HoverHandler { id: nudgeHover }
 
-                focus: true
+                component NudgeMicroButton : T.Button {
+                    property string labelText: ""
+                    property string tipText: ""
+                    visible: seekCluster.showNudgeButtons
+                    implicitWidth: visible ? VLCStyle.dp(20, VLCStyle.scale) : 0
+                    implicitHeight: VLCStyle.dp(22, VLCStyle.scale)
+                    padding: 0
+                    hoverEnabled: true
+                    T.ToolTip.visible: hovered && tipText !== ""
+                    T.ToolTip.delay: VLCStyle.delayToolTipAppear
+                    T.ToolTip.text: tipText
 
-                Keys.onPressed: (event) => {
-                    Navigation.defaultKeyAction(event)
+                    contentItem: T.Label {
+                        text: parent.labelText
+                        color: parent.hovered ? theme.fg.primary : theme.fg.secondary
+                        font.pixelSize: VLCStyle.fontSize_small
+                        font.weight: Font.Bold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    background: Rectangle {
+                        radius: VLCStyle.dp(4, VLCStyle.scale)
+                        color: parent.hovered
+                               ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.1))
+                               : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05))
+                    }
+                }
+
+                NudgeMicroButton {
+                    labelText: "<"
+                    tipText: qsTr("Previous subtitle cue")
+                    visible: seekCluster.showNudgeButtons && trackPositionSlider.subtitleCues.length > 0
+                    onClicked: trackPositionSlider.jumpToPrevSubtitle()
+                }
+
+                NudgeMicroButton {
+                    labelText: "-"
+                    tipText: qsTr("Delay subtitles -50 ms")
+                    onClicked: {
+                        Player.subtitleDelayMS = Player.subtitleDelayMS - 50
+                        Redesign.markSubtitleTimingModified(Player.subtitleDelayMS !== 0)
+                    }
+                }
+
+                SliderBar {
+                    id: trackPositionSlider
+
+                    barHeight: root.sliderHeight
+
+                    Accessible.role: Accessible.Slider
+                    Accessible.name: qsTr("Progress")
+                    AccessibleCompat.id: "progressSlider"
+
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    enabled: Player.playingState === Player.PLAYING_STATE_PLAYING || Player.playingState === Player.PLAYING_STATE_PAUSED
+
+                    Navigation.parentItem: root
+                    Navigation.downItem: playerControlLayout
+
+                    activeFocusOnTab: true
+
+                    focus: true
+
+                    Keys.onPressed: (event) => {
+                        Navigation.defaultKeyAction(event)
+                    }
+                }
+
+                NudgeMicroButton {
+                    labelText: "+"
+                    tipText: qsTr("Advance subtitles +50 ms")
+                    onClicked: {
+                        Player.subtitleDelayMS = Player.subtitleDelayMS + 50
+                        Redesign.markSubtitleTimingModified(Player.subtitleDelayMS !== 0)
+                    }
+                }
+
+                NudgeMicroButton {
+                    labelText: ">"
+                    tipText: qsTr("Next subtitle cue")
+                    visible: seekCluster.showNudgeButtons && trackPositionSlider.subtitleCues.length > 0
+                    onClicked: trackPositionSlider.jumpToNextSubtitle()
                 }
             },
             Loader {
@@ -242,17 +352,88 @@ T.Pane {
                 active: MainCtx.mediaLibraryAvailable
                 source: "qrc:///qt/qml/VLC/MediaLibrary/Bookmarks.qml"
 
-                x: root.leftPadding + trackPositionSlider.x + row2.Layout.leftMargin
-                y: row2.y + row2.height + VLCStyle.margin_xxsmall
+                x: trackPositionSlider.mapToItem(root, 0, 0).x
+                y: trackPositionSlider.mapToItem(root, 0, trackPositionSlider.height).y + VLCStyle.margin_xxsmall
                 width: trackPositionSlider.width
 
                 onLoaded: {
                    item.barHeight = Qt.binding(function() { return bookmarksHeight })
                    item.controlBarHovered = Qt.binding(function() { return root.hovered })
-                   item.yShift = Qt.binding(function() { return row2.height + VLCStyle.margin_xxsmall })
+                   item.yShift = Qt.binding(function() { return trackPositionSlider.height + VLCStyle.margin_xxsmall })
                 }
             }
         ]
+
+        // Unified single-row redesigned layout (matching 03_video_player_overview.png & 07_bottom_bar_seekbar.png)
+        RowLayout {
+            id: singleRowContainer
+
+            visible: root._singleRowMode
+            Layout.fillWidth: true
+            Layout.leftMargin: VLCStyle.dp(14, VLCStyle.scale)
+            Layout.rightMargin: VLCStyle.dp(14, VLCStyle.scale)
+            Layout.topMargin: VLCStyle.dp(6, VLCStyle.scale)
+            Layout.bottomMargin: VLCStyle.dp(2, VLCStyle.scale)
+            implicitHeight: Math.max(VLCStyle.dp(46, VLCStyle.scale), singleLeftRow.implicitHeight, singleRightRow.implicitHeight)
+            spacing: VLCStyle.dp(10, VLCStyle.scale)
+
+            RowLayout {
+                id: singleLeftRow
+                spacing: VLCStyle.dp(6, VLCStyle.scale)
+                Layout.alignment: Qt.AlignVCenter
+                Layout.fillHeight: true
+
+                ControlRepeater {
+                    id: singleLeftRepeater
+                    model: ControlListFilter {
+                        sourceModel: playerControlLayout.model ? playerControlLayout.model.left : null
+                        player: Player
+                        ctx: MainCtx
+                    }
+
+                    availableHeight: singleRowContainer.height
+                    Navigation.parentItem: root
+                    Component.onCompleted: {
+                        requestLockUnlockAutoHide.connect(root.requestLockUnlockAutoHide)
+                        menuOpened.connect(root.applyMenu)
+                        root.forceUnlock.connect(singleLeftRepeater.forceUnlock)
+                    }
+                }
+            }
+
+            RowLayout {
+                id: singleMiddleSlot
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                spacing: VLCStyle.dp(10, VLCStyle.scale)
+
+                children: root._singleRowMode ? [mediaTime, seekCluster, mediaRemainingTimeRow] : []
+            }
+
+            RowLayout {
+                id: singleRightRow
+                spacing: VLCStyle.dp(4, VLCStyle.scale)
+                Layout.alignment: Qt.AlignVCenter
+                Layout.fillHeight: true
+
+                ControlRepeater {
+                    id: singleRightRepeater
+                    model: ControlListFilter {
+                        sourceModel: playerControlLayout.model ? playerControlLayout.model.right : null
+                        player: Player
+                        ctx: MainCtx
+                    }
+
+                    availableHeight: singleRowContainer.height
+                    Navigation.parentItem: root
+                    Component.onCompleted: {
+                        requestLockUnlockAutoHide.connect(root.requestLockUnlockAutoHide)
+                        menuOpened.connect(root.applyMenu)
+                        root.forceUnlock.connect(singleRightRepeater.forceUnlock)
+                    }
+                }
+            }
+        }
 
         Item {
             // BUG: RowLayout can not be used here
@@ -266,14 +447,16 @@ T.Pane {
             Layout.leftMargin: VLCStyle.margin_normal
             Layout.rightMargin: VLCStyle.margin_normal
 
-            implicitHeight: visible ? Math.max(mediaTime.implicitHeight, mediaRemainingTime.implicitHeight) : 0
+            implicitHeight: visible ? Math.max(mediaTime.implicitHeight, mediaRemainingTimeRow.implicitHeight) : 0
 
-            visible: children.length > 0
+            visible: !root._singleRowMode && children.length > 0
 
             children: {
+                if (root._singleRowMode)
+                    return []
                 switch (textPosition) {
                 case ControlBar.TimeTextPosition.AboveSlider:
-                    return [mediaTime, mediaRemainingTime]
+                    return [mediaTime, mediaRemainingTimeRow]
                 case ControlBar.TimeTextPosition.Hide:
                 case ControlBar.TimeTextPosition.LeftRightSlider:
                 default:
@@ -286,18 +469,20 @@ T.Pane {
             id: row2
 
             children: {
+                if (root._singleRowMode)
+                    return []
                 switch (textPosition) {
                 case ControlBar.TimeTextPosition.Hide:
                 case ControlBar.TimeTextPosition.AboveSlider:
-                    return [trackPositionSlider]
+                    return [seekCluster]
                 case ControlBar.TimeTextPosition.LeftRightSlider:
-                    return [mediaTime, trackPositionSlider, mediaRemainingTime]
+                    return [mediaTime, seekCluster, mediaRemainingTimeRow]
                 default:
                     return []
                 }
             }
 
-            visible: children.length > 0
+            visible: !root._singleRowMode && children.length > 0
 
             spacing: VLCStyle.margin_xsmall
 
@@ -322,7 +507,7 @@ T.Pane {
             implicitHeight: MainCtx.pinVideoControls ? VLCStyle.controlLayoutHeightPinned
                                                      : VLCStyle.controlLayoutHeight
 
-            visible: !model?.empty ?? false
+            visible: !root._singleRowMode && (!model?.empty ?? false)
 
             Navigation.upItem: trackPositionSlider.enabled ? trackPositionSlider : root.Navigation.upItem
 

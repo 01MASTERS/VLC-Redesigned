@@ -61,15 +61,15 @@ FocusScope{
 
     property bool _showTopBar: (pinControls === false || showToolbar === false)
 
-    property bool _showCenterText: (pinControls && showToolbar === false && showCSD)
+    property bool _showCenterText: (showToolbar === false)
 
     readonly property int _sideMargin: VLCStyle.margin_small + sideMargin
 
     // Aliases
 
-    property alias resumeVisible: resumeDialog.visible
+    property bool resumeVisible: false
 
-    property alias playlistVisible: playlistButton.checked
+    property bool playlistVisible: false
 
     // Signals
 
@@ -133,27 +133,24 @@ FocusScope{
     function _layout() {
         let offset = topMargin
 
-        if (_showCenterText) {
-            //place everything on one line
-            //csdDecorations.implicitHeight gets overwritten when the height is set,
-            //VLCStyle.icon_normal is its initial value
-            const lineHeight = Math.max(logoOrResume.implicitHeight, playlistGroup.implicitHeight, VLCStyle.icon_normal)
+        if (_showCenterText && !showToolbar) {
+            // Single clean header row with Left tools, Centered Title, and CSD Window Buttons
+            const lineHeight = Math.max(logoOrResume.implicitHeight, playlistGroup.implicitHeight, VLCStyle.dp(36, VLCStyle.scale))
 
             centerTitleText.y = 0
             centerTitleText.height = lineHeight
 
-            csdDecorations.height  = lineHeight
+            csdDecorations.height = lineHeight
 
-            logoOrResume.height =  lineHeight
+            logoOrResume.height = lineHeight
+            logoOrResume.anchors.topMargin = 0
 
             playlistGroup.height = lineHeight
             playlistGroup.anchors.topMargin = 0
-            playlistGroup.extraRightMargin = Qt.binding(function() { return width - csdDecorations.x })
-
+            playlistGroup.extraRightMargin = Qt.binding(function() { return showCSD ? (width - csdDecorations.x) : 0 })
 
             implicitHeight = lineHeight
             offset += lineHeight
-
         } else {
             playlistGroup.extraRightMargin = 0
 
@@ -241,93 +238,207 @@ FocusScope{
 
         anchors.left: root.left
         anchors.top: root.top
-        anchors.leftMargin:  root._sideMargin
+        anchors.leftMargin: root._sideMargin
 
-        implicitWidth: resumeVisible ? resumeDialog.implicitWidth
-                                     : logoGroup.implicitWidth
-
-        implicitHeight: {
-            if (root.resumeVisible) {
-                // Only if there are multiple lines use `resumeDialog`'s implicit height, otherwise the video
-                // window may get resized by few pixels unnecessarily when `resumeDialog` is no longer visible.
-                if (resumeDialog.implicitHeight >= (logoGroup.implicitHeight + resumeDialog.baselineOffset))
-                    return resumeDialog.implicitHeight
-                else
-                    return logoGroup.implicitHeight
-            } else if (_showTopBar)
-                return logoGroup.implicitHeight
-            else
-                return 0
-        }
+        implicitWidth: leftBarRow.implicitWidth
+        implicitHeight: _showTopBar ? leftBarRow.implicitHeight : 0
 
         onImplicitHeightChanged: root._layout()
 
-        Item {
-            id: logoGroup
+        RowLayout {
+            id: leftBarRow
 
-            anchors.fill: parent
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root._showTopBar
+            spacing: VLCStyle.dp(4, VLCStyle.scale)
 
-            visible: (root._showTopBar && root.resumeVisible === false)
+            implicitHeight: VLCStyle.dp(36, VLCStyle.scale)
 
-            implicitHeight: VLCStyle.icon_banner + VLCStyle.margin_xxsmall * 2
-            implicitWidth: backBtn.implicitWidth + logo.implicitWidth + VLCStyle.margin_xxsmall
-
-            Widgets.IconToolButton {
-                id: backBtn
-
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-
-                objectName: "IconToolButton"
-                font.pixelSize: VLCStyle.icon_banner
-                text: VLCIcons.back
-                description: qsTr("Back")
-
+            // VLC Cone Home Button
+            T.Button {
+                id: coneHomeBtn
                 AccessibleCompat.id: "topBarBackButton"
-
                 focus: true
+                padding: 0
+                implicitWidth: VLCStyle.dp(30, VLCStyle.scale)
+                implicitHeight: VLCStyle.dp(30, VLCStyle.scale)
+                hoverEnabled: true
+
+                T.ToolTip.visible: hovered
+                T.ToolTip.delay: VLCStyle.delayToolTipAppear
+                T.ToolTip.text: qsTr("Back to Media Library")
+
+                background: Rectangle {
+                    radius: VLCStyle.button_radius
+                    color: parent.hovered
+                           ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.08))
+                           : "transparent"
+                }
+
+                contentItem: Item {
+                    Widgets.BannerCone {
+                        id: logo
+                        anchors.centerIn: parent
+                        color: theme.accent
+                    }
+                }
 
                 Navigation.parentItem: root
-                Navigation.rightItem: menuSelector
+                Navigation.rightItem: consolidatedMenuBtn
                 onClicked: root.backRequested()
-
                 onHoveredChanged: root.requestLockUnlockAutoHide(hovered)
             }
 
-            Widgets.BannerCone {
-                id: logo
+            // Consolidated Top Menu ("...")
+            T.Button {
+                id: consolidatedMenuBtn
+                AccessibleCompat.id: "topBarMenuButton"
+                padding: 0
+                implicitWidth: VLCStyle.dp(30, VLCStyle.scale)
+                implicitHeight: VLCStyle.dp(30, VLCStyle.scale)
+                hoverEnabled: true
+                checked: topConsolidatedMenu.visible
 
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: backBtn.right
-                anchors.leftMargin: VLCStyle.margin_xxsmall
+                T.ToolTip.visible: hovered
+                T.ToolTip.delay: VLCStyle.delayToolTipAppear
+                T.ToolTip.text: qsTr("VLC Menu")
 
-                color: theme.accent
-            }
-        }
+                background: Rectangle {
+                    radius: VLCStyle.button_radius
+                    color: (parent.checked || parent.hovered)
+                           ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.09))
+                           : "transparent"
+                }
 
-        ResumeDialog {
-            id: resumeDialog
+                contentItem: Widgets.IconLabel {
+                    text: VLCIcons.more
+                    color: theme.fg.primary
+                    font.pixelSize: VLCStyle.dp(16, VLCStyle.scale)
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
 
-            anchors.fill: parent
-            //add aditional margin so it align with menubar text when visible (see MenuBar.qml)
-            anchors.leftMargin: VLCStyle.margin_xsmall
+                Navigation.parentItem: root
+                Navigation.leftItem: coneHomeBtn
+                Navigation.rightItem: compactLibBtn
 
-            maxWidth: ((root.showCSD && !root.pinControls) ? csdDecorations : playlistGroup).x
-                - VLCStyle.applicationHorizontalMargin
-                - VLCStyle.margin_large
+                onClicked: {
+                    if (topConsolidatedMenu.visible)
+                        topConsolidatedMenu.close()
+                    else
+                        topConsolidatedMenu.popup(this, 0, height + VLCStyle.dp(4, VLCStyle.scale))
+                }
+                onHoveredChanged: root.requestLockUnlockAutoHide(hovered)
 
-            colorContext.palette: theme.palette
+                Menus.ConsolidatedTopMenu {
+                    id: topConsolidatedMenu
+                    onAboutToShow: root.requestLockUnlockAutoHide(true)
+                    onAboutToHide: root.requestLockUnlockAutoHide(false)
+                }
 
-            Navigation.parentItem: rootPlayer
-
-            onHidden: {
-                if (activeFocus) {
-                    backBtn.forceActiveFocus()
+                Connections {
+                    target: root
+                    function onForceUnlock() {
+                        topConsolidatedMenu.close()
+                    }
                 }
             }
 
-            onVisibleChanged: {
-                root.requestLockUnlockAutoHide(visible)
+            // Subtle divider
+            Rectangle {
+                Layout.alignment: Qt.AlignVCenter
+                Layout.leftMargin: VLCStyle.dp(2, VLCStyle.scale)
+                Layout.rightMargin: VLCStyle.dp(2, VLCStyle.scale)
+                width: 1
+                height: VLCStyle.dp(16, VLCStyle.scale)
+                color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
+            }
+
+            // Compact Library Drawer Toggle
+            T.Button {
+                id: compactLibBtn
+                AccessibleCompat.id: "topBarCompactLibraryButton"
+                padding: 0
+                implicitWidth: VLCStyle.dp(30, VLCStyle.scale)
+                implicitHeight: VLCStyle.dp(30, VLCStyle.scale)
+                hoverEnabled: true
+                checked: MainCtx.compactLibraryOpen
+
+                T.ToolTip.visible: hovered
+                T.ToolTip.delay: VLCStyle.delayToolTipAppear
+                T.ToolTip.text: qsTr("Toggle Library Drawer")
+
+                background: Rectangle {
+                    radius: VLCStyle.button_radius
+                    color: parent.checked
+                           ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
+                           : (parent.hovered ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.08)) : "transparent")
+                    border.width: parent.checked ? 1 : 0
+                    border.color: parent.checked ? theme.accent : "transparent"
+                }
+
+                contentItem: Item {
+                    Image {
+                        anchors.centerIn: parent
+                        width: VLCStyle.dp(16, VLCStyle.scale)
+                        height: VLCStyle.dp(16, VLCStyle.scale)
+                        sourceSize: Qt.size(width * 2, height * 2)
+                        source: SVGColorImage.colorize("qrc:///twotone/library_drawer.svg")
+                                    .color1(compactLibBtn.checked ? theme.accent : theme.fg.primary)
+                                    .accent(theme.accent)
+                                    .uri()
+                    }
+                }
+
+                Navigation.parentItem: root
+                Navigation.leftItem: consolidatedMenuBtn
+                Navigation.rightItem: folderChipBtn
+                onClicked: MainCtx.compactLibraryOpen = !MainCtx.compactLibraryOpen
+                onHoveredChanged: root.requestLockUnlockAutoHide(hovered)
+            }
+
+            // Clickable Folder Breadcrumb Pill (opens Compact Library Drawer)
+            T.Button {
+                id: folderChipBtn
+                readonly property string folderName: Player.isStarted
+                                                     ? Redesign.folderDisplayName(Player.url ? Player.url.toString() : "")
+                                                     : ""
+                visible: folderName !== ""
+                padding: 0
+                leftPadding: VLCStyle.dp(8, VLCStyle.scale)
+                rightPadding: VLCStyle.dp(10, VLCStyle.scale)
+                implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
+                hoverEnabled: true
+
+                background: Rectangle {
+                    radius: VLCStyle.button_radius
+                    color: parent.hovered
+                           ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.08))
+                           : "transparent"
+                }
+
+                contentItem: RowLayout {
+                    spacing: VLCStyle.dp(6, VLCStyle.scale)
+                    T.Label {
+                        text: "\uD83D\uDCC1"
+                        font.pixelSize: VLCStyle.fontSize_small
+                        color: theme.fg.secondary
+                    }
+                    T.Label {
+                        text: folderChipBtn.folderName
+                        color: theme.fg.primary
+                        font.pixelSize: VLCStyle.fontSize_small
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                        Layout.maximumWidth: VLCStyle.dp(170, VLCStyle.scale)
+                    }
+                }
+
+                Navigation.parentItem: root
+                Navigation.leftItem: compactLibBtn
+                onClicked: MainCtx.compactLibraryOpen = !MainCtx.compactLibraryOpen
+                onHoveredChanged: root.requestLockUnlockAutoHide(hovered)
             }
         }
     }
@@ -336,14 +447,16 @@ FocusScope{
     T.Label {
         id: centerTitleText
 
-        readonly property int _leftLimit: logoOrResume.x + logoOrResume.width
-        readonly property int _rightLimit: playlistGroup.x
-        readonly property int _availableWidth: _rightLimit - _leftLimit
+        readonly property int _leftLimit: logoOrResume.x + logoOrResume.width + VLCStyle.margin_small
+        readonly property int _rightLimit: root.showCSD
+                                           ? csdDecorations.x - VLCStyle.margin_small
+                                           : (playlistGroup.visible ? playlistGroup.x - VLCStyle.margin_small : root.width - VLCStyle.margin_small)
+        readonly property int _availableWidth: Math.max(0, _rightLimit - _leftLimit)
         readonly property int _centerX: ((root.width - centerTitleText.implicitWidth) / 2)
         readonly property bool _alignHCenter: _centerX > _leftLimit
                                               && _centerX + centerTitleText.implicitWidth < _rightLimit
 
-        visible: (_showCenterText && root.resumeVisible === false)
+        visible: _showCenterText && root.title !== ""
 
         enabled: visible
 
@@ -383,12 +496,12 @@ FocusScope{
 
         width: root.textWidth - VLCStyle.margin_normal
 
-        visible: !root.pinControls
+        visible: false
 
         enabled: visible
 
         topPadding: VLCStyle.margin_large
-        leftPadding: logo.x
+        leftPadding: VLCStyle.margin_small
 
         text: root.title
         horizontalAlignment: Text.AlignLeft
@@ -425,85 +538,25 @@ FocusScope{
 
         property int extraRightMargin: 0
 
-        focus: true
+        focus: false
         spacing: VLCStyle.margin_xxsmall
 
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.rightMargin: root._sideMargin + extraRightMargin
 
-        visible: root._showTopBar
+        visible: root._showTopBar && !root.showCSD
 
         Widgets.IconToolButton {
-            id: menuSelector
-
+            id: fsExitBtn
             anchors.verticalCenter: parent.verticalCenter
-            visible: !root.showToolbar
-            enabled: visible
-            focus: visible
+            visible: MainCtx.intfMainWindow.visibility === Window.FullScreen
             font.pixelSize: VLCStyle.icon_banner
-
-            width: VLCStyle.bannerButton_width
+            text: VLCIcons.defullscreen
+            description: qsTr("Exit Fullscreen")
+            width: visible ? VLCStyle.bannerButton_width : 0
             height: VLCStyle.bannerButton_height
-
-            text: VLCIcons.more
-            description: qsTr("Menu")
-
-            AccessibleCompat.id: "topBarMenuButton"
-
-            checked: contextMenu.shown
-
-            Navigation.parentItem: root
-            Navigation.leftItem: backBtn
-            Navigation.rightItem: playlistButton
-
-            onClicked: contextMenu.popup(this.mapToGlobal(0, height))
-
-            onHoveredChanged: root.requestLockUnlockAutoHide(hovered)
-
-            Menus.QmlGlobalMenu {
-                id: contextMenu
-
-                ctx: MainCtx
-
-                onAboutToShow: root.requestLockUnlockAutoHide(true)
-                onAboutToHide: root.requestLockUnlockAutoHide(false)
-            }
-
-            Connections {
-                target: root
-
-                function onForceUnlock() {
-                    contextMenu.close()
-                }
-            }
-        }
-
-        PlaylistPane.PlaylistToggleButton {
-            id: playlistButton
-
-            anchors.verticalCenter: parent.verticalCenter
-            objectName: ControlListModel.PLAYLIST_BUTTON
-            font.pixelSize: VLCStyle.icon_banner
-            text: VLCIcons.playlist
-            description: qsTr("Play Queue")
-
-            AccessibleCompat.id: "topBarPlayqueueButton"
-
-            focus: root.showToolbar
-
-            width: VLCStyle.bannerButton_width
-            height: VLCStyle.bannerButton_height
-
-            plListView: root.plListView
-            
-            Navigation.parentItem: root
-            Navigation.leftItem: menuSelector.visible ? menuSelector : backBtn
-
-            onClicked: togglePlaylistVisibility()
-
-            Accessible.onToggleAction:togglePlaylistVisibility()
-
+            onClicked: MainCtx.toggleInterfaceFullScreen()
             onHoveredChanged: root.requestLockUnlockAutoHide(hovered)
         }
     }

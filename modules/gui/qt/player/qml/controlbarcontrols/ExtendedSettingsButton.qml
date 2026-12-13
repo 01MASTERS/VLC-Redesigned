@@ -1,5 +1,5 @@
 /*****************************************************************************
- * Copyright (C) 2021 VLC authors and VideoLAN
+ * Copyright (C) 2021-2026 VLC authors and VideoLAN
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,21 +16,58 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 import QtQuick
+import QtQuick.Templates as T
 
-
+import VLC.MainInterface
 import VLC.Widgets as Widgets
 import VLC.Style
-import VLC.Dialogs
 import VLC.Util
 
-Widgets.IconToolButton {
+T.ToolButton {
     id: extdSettingsBtn
 
-    text: VLCIcons.effect_filter
+    property bool paintOnly: false
 
-    description: qsTr("Extended settings")
-
+    Accessible.name: qsTr("Quick Preferences")
     AccessibleCompat.id: "extendedSettingsButton"
 
-    onClicked: DialogsProvider.extendedDialog()
+    checked: MainCtx.quickPrefsVisible
+    enabled: !paintOnly
+    flat: true
+    padding: 0
+    implicitWidth: VLCStyle.dp(28, VLCStyle.scale)
+    implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
+
+    T.ToolTip.visible: hovered || visualFocus
+    T.ToolTip.delay: VLCStyle.delayToolTipAppear
+    T.ToolTip.text: qsTr("Quick Preferences")
+
+    readonly property ColorContext colorContext: ColorContext {
+        id: theme
+        colorSet: ColorContext.ToolButton
+        enabled: extdSettingsBtn.enabled || extdSettingsBtn.paintOnly
+        hovered: extdSettingsBtn.hovered
+        focused: extdSettingsBtn.visualFocus
+        pressed: extdSettingsBtn.down
+    }
+
+    onClicked: MainCtx.quickPrefsVisible = !MainCtx.quickPrefsVisible
+
+    background: Widgets.AnimatedBackground {
+        radius: VLCStyle.button_radius
+        color: extdSettingsBtn.hovered || extdSettingsBtn.checked
+               ? Qt.alpha(theme.fg.primary, 0.1) : "transparent"
+    }
+
+    contentItem: Item {
+        Image {
+            anchors.centerIn: parent
+            width: VLCStyle.dp(18, VLCStyle.scale)
+            height: VLCStyle.dp(18, VLCStyle.scale)
+            sourceSize: Qt.size(width * 2, height * 2)
+            source: SVGColorImage.colorize("qrc:///twotone/quick_prefs.svg")
+                        .color1(MainCtx.quickPrefsVisible ? theme.accent : theme.fg.primary)
+                        .uri()
+        }
+    }
 }

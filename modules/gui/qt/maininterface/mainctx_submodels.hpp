@@ -154,7 +154,7 @@ private:
     bool m_docked = false;
     BadgeType m_badge = BadgeNone;
     // size in dp
-    double  m_width = 120;
+    double  m_width = 280;
 
     friend class MainCtx;
 };

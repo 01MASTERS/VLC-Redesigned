@@ -327,6 +327,143 @@ Item {
             source: "qrc:///qt/qml/VLC/Menus/GlobalShortcuts.qml"
         }
 
+        // Single-instance Global Redesign Modals (Subtitles Batch / Settings / Shortcuts / Customize / Network / New Playlist / Onboarding)
+        Loader {
+            id: subtitlesBatchModalLoader
+            z: 200
+            anchors.fill: parent
+            active: false
+            property int pendingScope: 0
+            source: "qrc:///qt/qml/VLC/Dialogs/SubtitlesBatchDialog.qml"
+            Connections {
+                target: Redesign
+                function onOpenSubtitlesBatchRequested(scope) {
+                    subtitlesBatchModalLoader.pendingScope = scope
+                    subtitlesBatchModalLoader.active = true
+                    if (subtitlesBatchModalLoader.item)
+                        subtitlesBatchModalLoader.item.openWithScope(scope)
+                }
+            }
+            onLoaded: {
+                if (item)
+                    item.openWithScope(pendingScope)
+            }
+        }
+
+        Loader {
+            id: networkStreamModalLoader
+            z: 200
+            anchors.fill: parent
+            active: false
+            source: "qrc:///qt/qml/VLC/Dialogs/OpenNetworkStreamDialog.qml"
+            Connections {
+                target: Redesign
+                function onOpenNetworkStreamRequested() {
+                    networkStreamModalLoader.active = true
+                    if (networkStreamModalLoader.item)
+                        networkStreamModalLoader.item.openClean()
+                }
+            }
+            onLoaded: {
+                if (item)
+                    item.openClean()
+            }
+        }
+
+        Loader {
+            id: newPlaylistModalLoader
+            z: 200
+            anchors.fill: parent
+            active: false
+            source: "qrc:///qt/qml/VLC/Dialogs/NewPlaylistDialog.qml"
+            Connections {
+                target: Redesign
+                function onOpenNewPlaylistRequested() {
+                    newPlaylistModalLoader.active = true
+                    if (newPlaylistModalLoader.item)
+                        newPlaylistModalLoader.item.openClean()
+                }
+            }
+            onLoaded: {
+                if (item)
+                    item.openClean()
+            }
+        }
+
+        Loader {
+            id: settingsModalLoader
+            z: 200
+            anchors.fill: parent
+            active: false
+            property int pendingCategory: 0
+            source: "qrc:///qt/qml/VLC/Dialogs/SettingsDialog.qml"
+            Connections {
+                target: Redesign
+                function onOpenSettingsRequested(categoryIndex) {
+                    settingsModalLoader.pendingCategory = categoryIndex
+                    settingsModalLoader.active = true
+                    if (settingsModalLoader.item)
+                        settingsModalLoader.item.openCategory(categoryIndex)
+                }
+            }
+            onLoaded: {
+                if (item)
+                    item.openCategory(pendingCategory)
+            }
+        }
+
+        Loader {
+            id: keyboardShortcutsModalLoader
+            z: 200
+            anchors.fill: parent
+            active: false
+            source: "qrc:///qt/qml/VLC/Dialogs/KeyboardShortcutsDialog.qml"
+            Connections {
+                target: Redesign
+                function onOpenKeyboardShortcutsRequested() {
+                    keyboardShortcutsModalLoader.active = true
+                    if (keyboardShortcutsModalLoader.item)
+                        keyboardShortcutsModalLoader.item.openClean()
+                }
+            }
+            onLoaded: {
+                if (item)
+                    item.openClean()
+            }
+        }
+
+        Loader {
+            id: customizePlayerModalLoader
+            z: 200
+            anchors.fill: parent
+            active: false
+            source: "qrc:///qt/qml/VLC/Dialogs/CustomizePlayerDialog.qml"
+            Connections {
+                target: Redesign
+                function onOpenCustomizePlayerRequested() {
+                    customizePlayerModalLoader.active = true
+                    if (customizePlayerModalLoader.item)
+                        customizePlayerModalLoader.item.openClean()
+                }
+            }
+            onLoaded: {
+                if (item)
+                    item.openClean()
+            }
+        }
+
+        Loader {
+            id: onboardingModalLoader
+            z: 210
+            anchors.fill: parent
+            active: MainCtx.firstrunOpen
+            source: "qrc:///qt/qml/VLC/Dialogs/FirstRunOnboardingDialog.qml"
+            onLoaded: {
+                if (item && MainCtx.firstrunOpen)
+                    item.open()
+            }
+        }
+
         Loader {
             active: {
                 const windowVisibility = MainCtx.intfMainWindow.visibility

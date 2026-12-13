@@ -29,6 +29,7 @@ Widgets.IconToolButton {
 
     text: VLCIcons.playlist
     onClicked: {
+        MainCtx.quickPrefsVisible = false
         MainCtx.playqueuePanel.visible = !MainCtx.playqueuePanel.visible
         if (MainCtx.playqueuePanel.visible && MainCtx.playqueuePanel.docked) {
             playlistWidget.gainFocus(playlistBtn)

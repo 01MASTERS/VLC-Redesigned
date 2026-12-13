@@ -80,10 +80,13 @@ public:
     MediaLib* ml() const;
     void setMl(MediaLib* ml);
 
-    void add();
+    Q_INVOKABLE void add();
+    Q_INVOKABLE void removeAt( int row );
+    Q_INVOKABLE void renameAt( int row, const QString& name );
     void remove( const QModelIndexList& indexes );
-    void clear();
+    Q_INVOKABLE void clear();
     Q_INVOKABLE void select( const QModelIndex& index );
+    Q_INVOKABLE void selectRow( int row );
 
 private:
     static void onCurrentMediaChanged( vlc_player_t* player, input_item_t* media,

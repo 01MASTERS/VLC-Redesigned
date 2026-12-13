@@ -85,8 +85,10 @@ MainViewLoader {
     emptyLabel: emptylabel
 
     sortModel: [
-        { text: qsTr("Alphabetic"), criteria: "title"    },
-        { text: qsTr("Duration"),   criteria: "duration" }
+        { text: qsTr("Alphabetic"),     criteria: "title"     },
+        { text: qsTr("Duration"),       criteria: "duration"  },
+        { text: qsTr("Watched Status"), criteria: "playcount" },
+        { text: qsTr("Date Added"),     criteria: "insertion" }
     ]
 
 

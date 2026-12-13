@@ -28,21 +28,81 @@ import VLC.MainInterface
 T.ProgressBar {
     id: control
 
-    readonly property real _hoveredScalingFactor: 1.8
-    property int barHeight: VLCStyle.dp(5, VLCStyle.scale)
+    readonly property real _hoveredScalingFactor: 1.18
+    property int barHeight: VLCStyle.seekbar_height
     readonly property real _scaledBarHeight: control.barHeight * _hoveredScalingFactor
     readonly property real _scaledY: (-control.barHeight / 2) * (control._hoveredScalingFactor - 1)
 
     property bool _isSeekPointsShown: true
     readonly property int _seekPointsDistance: VLCStyle.dp(2, VLCStyle.scale)
-    readonly property int _seekPointsRadius: VLCStyle.dp(0.5, VLCStyle.scale)
-    readonly property real _scaledSeekPointsRadius: _seekPointsRadius * _hoveredScalingFactor
+    readonly property int _seekPointsRadius: VLCStyle.seekbar_radius
+    readonly property real _scaledSeekPointsRadius: VLCStyle.seekbar_radius
 
     property bool _currentChapterHovered: false
-    property real _tooltipPosition: (Widgets.PointingToolTipAttached.instance?.pos.x ?? 0.0) / width
+    property real _tooltipPosition: (hoverHandler.hovered
+                                     ? Helpers.clamp(hoverHandler.point.position.x / Math.max(1, control.width), 0, 1)
+                                     : (Widgets.PointingToolTipAttached.instance?.pos.x ?? 0.0) / Math.max(1, width))
 
-    property color backgroundColor: theme.bg.primary
+    property color backgroundColor: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.16)
     property real touchHandlerMargin: VLCStyle.touchHandlerMargin
+
+    property var subtitleCues: []
+    property var waveformBars: []
+    readonly property bool hasSubtitlesSelected: {
+        const tracks = Player.subtitleTracks
+        if (!tracks || tracks.count === 0)
+            return false
+        for (let i = 0; i < tracks.count; ++i) {
+            const idx = tracks.index(i, 0)
+            if (tracks.data(idx, Qt.CheckStateRole) === Qt.Checked)
+                return true
+        }
+        return false
+    }
+    readonly property bool waveformMode: !Player.hasVideoOutput && Player.isStarted && Redesign.waveformEnabled && waveformBars.length > 0
+
+    function refreshRedesignOverlays() {
+        const mrl = Player.url ? Player.url.toString() : ""
+        if (!Player.isStarted || mrl === "") {
+            subtitleCues = []
+            waveformBars = []
+            return
+        }
+        if (Redesign.subTimelineEnabled && hasSubtitlesSelected && Player.length.valid()) {
+            subtitleCues = Redesign.getSubtitleCuesForMedia(mrl, Player.length.toSeconds() * 1000.0)
+        } else {
+            subtitleCues = []
+        }
+        if (!Player.hasVideoOutput && Redesign.waveformEnabled) {
+            waveformBars = Redesign.getWaveformBars(mrl, 96)
+        } else {
+            waveformBars = []
+        }
+    }
+
+    function jumpToPrevSubtitle() {
+        if (!subtitleCues || subtitleCues.length === 0)
+            return
+        const cur = Player.position
+        for (let i = subtitleCues.length - 1; i >= 0; --i) {
+            if (subtitleCues[i].start < cur - 0.002) {
+                Player.position = subtitleCues[i].start
+                return
+            }
+        }
+    }
+
+    function jumpToNextSubtitle() {
+        if (!subtitleCues || subtitleCues.length === 0)
+            return
+        const cur = Player.position
+        for (let i = 0; i < subtitleCues.length; ++i) {
+            if (subtitleCues[i].start > cur + 0.002) {
+                Player.position = subtitleCues[i].start
+                return
+            }
+        }
+    }
 
     Keys.onRightPressed: Player.jumpFwd()
     Keys.onLeftPressed: Player.jumpBwd()
@@ -71,7 +131,27 @@ T.ProgressBar {
         onTriggered: control._isSeekPointsShown = false
     }
 
-    Widgets.PointingToolTipAttached.visible: (hoverHandler.hovered || control.visualFocus || dragHandler.active)
+    Connections {
+        target: Player
+        function onInputChanged() { Qt.callLater(control.refreshRedesignOverlays) }
+        function onLengthChanged() { Qt.callLater(control.refreshRedesignOverlays) }
+        function onHasVideoOutputChanged() { Qt.callLater(control.refreshRedesignOverlays) }
+    }
+
+    Connections {
+        target: Player.subtitleTracks
+        function onDataChanged() { Qt.callLater(control.refreshRedesignOverlays) }
+        function onRowsInserted() { Qt.callLater(control.refreshRedesignOverlays) }
+        function onModelReset() { Qt.callLater(control.refreshRedesignOverlays) }
+    }
+
+    Connections {
+        target: Redesign
+        function onUiPrefsChanged() { Qt.callLater(control.refreshRedesignOverlays) }
+        function onPresetsChanged() { Qt.callLater(control.refreshRedesignOverlays) }
+    }
+
+    Widgets.PointingToolTipAttached.visible: !previewCard.visible && (hoverHandler.hovered || control.visualFocus || dragHandler.active)
 
     Widgets.PointingToolTipAttached.text: {
         if (!Widgets.PointingToolTipAttached.instance?.visible)
@@ -194,7 +274,10 @@ T.ProgressBar {
         function onInputChanged() {  fsm.inputChanged() }
     }
 
-    Component.onCompleted: value = Player.position
+    Component.onCompleted: {
+        value = Player.position
+        Qt.callLater(refreshRedesignOverlays)
+    }
 
     implicitHeight: control.barHeight
     height: implicitHeight
@@ -209,12 +292,19 @@ T.ProgressBar {
 
         onHoveredChanged: () => {
             if (hovered) {
-                if(Player.hasChapters)
+                if (Player.hasChapters)
                     control._isSeekPointsShown = true
+                if (Player.hasVideoOutput && Player.length.valid() && control.width > 0)
+                    Redesign.requestSeekThumbnail(Helpers.clamp(point.position.x / control.width, 0, 1))
             } else {
-                if(Player.hasChapters)
+                if (Player.hasChapters)
                     seekpointTimer.restart()
             }
+        }
+
+        onPointChanged: {
+            if (hovered && Player.hasVideoOutput && Player.length.valid() && control.width > 0)
+                Redesign.requestSeekThumbnail(Helpers.clamp(point.position.x / control.width, 0, 1))
         }
     }
 
@@ -320,10 +410,44 @@ T.ProgressBar {
 
         Rectangle {
             id: sliderRect
-            visible: !Player.hasChapters
+            visible: !Player.hasChapters && !control.waveformMode
             color: control.backgroundColor
             anchors.fill: parent
-            radius: implicitHeight
+            radius: Math.min(VLCStyle.seekbar_radius, height / 2)
+        }
+
+        // Interactive Audio Waveform Bars (matching 29_music_player_waveform.png)
+        Item {
+            id: waveformLayer
+            visible: control.waveformMode
+            anchors.fill: parent
+
+            Row {
+                anchors.fill: parent
+                spacing: Math.max(1, (width - count * barW) / Math.max(1, count - 1))
+                property int count: control.waveformBars.length
+                property real barW: Math.max(2, Math.floor((width - Math.max(0, count - 1)) / Math.max(1, count)))
+
+                Repeater {
+                    model: control.waveformBars
+                    Item {
+                        required property var modelData
+                        required property int index
+                        width: parent.barW
+                        height: waveformLayer.height
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: Math.max(2, parent.width - 1)
+                            height: Math.max(VLCStyle.dp(3, VLCStyle.scale), Number(modelData) * waveformLayer.height * 1.45)
+                            radius: width / 2
+                            color: ((index + 0.5) / Math.max(1, waveformLayer.children[0].count) <= control.visualPosition)
+                                   ? theme.accent
+                                   : control.backgroundColor
+                        }
+                    }
+                }
+            }
         }
 
         Repeater {
@@ -332,7 +456,7 @@ T.ProgressBar {
             anchors.left: parent.left
             anchors.right: parent.right
             height: control.barHeight
-            visible: Player.hasChapters
+            visible: Player.hasChapters && !control.waveformMode
 
             model: Player.chapters
             Item {
@@ -356,7 +480,7 @@ T.ProgressBar {
                     readonly property bool _hovered: hoverHandler.hovered &&
                                             (hoverHandler.point.position.x > x && hoverHandler.point.position.x < x+width)
 
-                    color: _currentChapter < 0 ? theme.fg.primary : control.backgroundColor
+                    color: _currentChapter < 0 ? theme.accent : control.backgroundColor
                     width: sliderRect.width * seekpointsRect.endPosition - x - control._seekPointsDistance
                     x: sliderRect.width * seekpointsRect.startPosition
 
@@ -369,7 +493,7 @@ T.ProgressBar {
 
                         width: sliderRect.width * control.visualPosition - parent.x - control._seekPointsDistance
                         visible: parent._currentChapter === 0
-                        color: theme.fg.primary
+                        color: theme.accent
 
                         // We use dynamic mutability group because time interpolation
                         // may induce rapid change:
@@ -429,10 +553,10 @@ T.ProgressBar {
         Rectangle {
             id: progressRect
             width: control.visualPosition * parent.width
-            visible: !Player.hasChapters
-            color: theme.fg.primary
+            visible: !Player.hasChapters && !control.waveformMode
+            color: theme.accent
             height: control.barHeight
-            radius: control._seekPointsRadius
+            radius: Math.min(VLCStyle.seekbar_radius, height / 2)
 
             // We use dynamic mutability group because time interpolation
             // may induce rapid change:
@@ -443,6 +567,29 @@ T.ProgressBar {
                 when: (progressRect.mutabilityGroup !== undefined)
                 value: (Player.playingState === Player.PLAYING_STATE_PLAYING) ? Item.DynamicMutabilityGroup
                                                                               : Item.StaticMutabilityGroup
+            }
+        }
+
+        // Subtitle Cue Timeline Overlay Intervals (matching 09_subtitle_timeline_nudge.png)
+        Item {
+            id: subtitleTimelineLayer
+            visible: !control.waveformMode && Redesign.subTimelineEnabled && control.subtitleCues.length > 0
+            anchors.fill: parent
+            z: 2
+
+            Repeater {
+                model: control.subtitleCues
+                Rectangle {
+                    required property var modelData
+                    x: Number(modelData.start) * subtitleTimelineLayer.width
+                    y: VLCStyle.dp(2, VLCStyle.scale)
+                    width: Math.max(2, (Number(modelData.end) - Number(modelData.start)) * subtitleTimelineLayer.width)
+                    height: Math.max(2, subtitleTimelineLayer.height - VLCStyle.dp(4, VLCStyle.scale))
+                    radius: height / 2
+                    color: (Number(modelData.start) <= control.visualPosition)
+                           ? Qt.rgba(1, 1, 1, 0.55)
+                           : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45)
+                }
             }
         }
 
@@ -563,15 +710,18 @@ T.ProgressBar {
     Rectangle {
         id: sliderHandle
 
-        property int _size: control.barHeight * 3
+        property int _width: VLCStyle.dp(4, VLCStyle.scale)
+        property int _height: control.barHeight + VLCStyle.dp(8, VLCStyle.scale)
 
-        x: (control.visualPosition * control.availableWidth) - width / 2
+        x: Helpers.clamp((control.visualPosition * control.availableWidth) - width / 2, 0, Math.max(0, control.availableWidth - width))
         y: (control.barHeight - height) / 2
 
-        implicitWidth: sliderHandle._size
-        implicitHeight: sliderHandle._size
-        radius: VLCStyle.margin_small
-        color: theme.fg.primary
+        implicitWidth: sliderHandle._width
+        implicitHeight: sliderHandle._height
+        radius: width / 2
+        color: "#FFFFFF"
+        border.width: 1
+        border.color: Qt.rgba(0, 0, 0, 0.35)
 
         // We use dynamic mutability group because time interpolation
         // may induce rapid change:
@@ -589,8 +739,8 @@ T.ProgressBar {
                 to: "hidden"
                 SequentialAnimation {
                     NumberAnimation {
-                        target: sliderHandle; properties: "implicitWidth,implicitHeight"
-                        to: 0
+                        target: sliderHandle; properties: "implicitHeight"
+                        to: control.barHeight * 0.75
                         duration: VLCStyle.duration_short; easing.type: Easing.OutSine
                     }
                     PropertyAction { target: sliderHandle; property: "visible"; value: false; }
@@ -601,8 +751,8 @@ T.ProgressBar {
                 SequentialAnimation {
                     PropertyAction { target: sliderHandle; property: "visible"; value: true; }
                     NumberAnimation {
-                        target: sliderHandle; properties: "implicitWidth,implicitHeight"
-                        to: sliderHandle._size
+                        target: sliderHandle; properties: "implicitHeight"
+                        to: sliderHandle._height
                         duration: VLCStyle.duration_short; easing.type: Easing.InSine
                     }
                 }
@@ -612,16 +762,91 @@ T.ProgressBar {
                 SequentialAnimation {
                     PropertyAction { target: sliderHandle; property: "visible"; value: true; }
                     NumberAnimation {
-                        target: sliderHandle; properties: "implicitWidth,implicitHeight"
-                        to: sliderHandle._size * (0.8 * control._hoveredScalingFactor)
+                        target: sliderHandle; properties: "implicitHeight"
+                        to: sliderHandle._height + VLCStyle.dp(4, VLCStyle.scale)
                         duration: VLCStyle.duration_short; easing.type: Easing.InSine
                     }
                 }
             }
         ]
 
-        state: (hoverHandler.hovered || control.visualFocus)
+        state: (hoverHandler.hovered || control.visualFocus || dragHandler.active)
                ? ((control._currentChapterHovered || (Player.hasChapters && fsm._state === fsm.fsmHeld)) ? "visibleLarge" : "visible")
                : "hidden"
+    }
+
+    // Hover Frame Preview Card (matching 08_seek_preview_card.png)
+    Rectangle {
+        id: previewCard
+
+        readonly property bool _showPreview: hoverHandler.hovered && Player.isStarted && Player.hasVideoOutput && Player.length.valid()
+        visible: _showPreview
+        z: 120
+
+        width: VLCStyle.dp(176, VLCStyle.scale)
+        height: VLCStyle.dp(124, VLCStyle.scale)
+        x: Helpers.clamp(hoverHandler.point.position.x - width / 2,
+                         0,
+                         Math.max(0, control.availableWidth - width))
+        y: -height - VLCStyle.dp(10, VLCStyle.scale)
+
+        radius: VLCStyle.card_radius
+        color: theme.palette.isDark ? "#121214" : "#F4F4F6"
+        border.width: 1
+        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.14)
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: VLCStyle.dp(4, VLCStyle.scale)
+            spacing: VLCStyle.dp(4, VLCStyle.scale)
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: VLCStyle.dp(5, VLCStyle.scale)
+                color: "#09090B"
+                clip: true
+
+                Image {
+                    id: thumbImg
+                    anchors.fill: parent
+                    source: Redesign.seekThumbnailUrl
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                    smooth: true
+                }
+
+                Widgets.IconLabel {
+                    anchors.centerIn: parent
+                    visible: thumbImg.status !== Image.Ready
+                    text: VLCIcons.play
+                    font.pixelSize: VLCStyle.dp(20, VLCStyle.scale)
+                    color: Qt.rgba(1, 1, 1, 0.35)
+                }
+            }
+
+            T.Label {
+                Layout.fillWidth: true
+                Layout.bottomMargin: VLCStyle.dp(2, VLCStyle.scale)
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                color: theme.fg.primary
+                font.pixelSize: VLCStyle.fontSize_small
+                font.weight: Font.DemiBold
+                text: {
+                    if (!previewCard.visible)
+                        return ""
+                    const len = Player.length
+                    let ts = len.scale(control._tooltipPosition).formatHMS(len.isSubSecond() ? VLCTick.SubSecondFormattedAsMS : 0)
+                    if (Player.hasChapters) {
+                        const ch = Player.chapters.getNameAtPosition(control._tooltipPosition)
+                        if (ch !== "")
+                            ts += " · " + ch
+                    }
+                    return ts
+                }
+            }
+        }
     }
 }

@@ -175,7 +175,14 @@ QtObject {
     readonly property int button_width_normal: MainCtx.dp(96, scale)
     readonly property int button_width_large: MainCtx.dp(128, scale)
 
-    readonly property real button_radius: MainCtx.dp(4, scale)
+    readonly property real button_radius: MainCtx.dp(6, scale)
+    readonly property real playButton_radius: MainCtx.dp(8, scale)
+    readonly property int playButton_width: MainCtx.dp(40, scale)
+    readonly property int playButton_height: MainCtx.dp(28, scale)
+    readonly property real card_radius: MainCtx.dp(8, scale)
+    readonly property real dialog_radius: MainCtx.dp(10, scale)
+    readonly property int seekbar_height: MainCtx.dp(12, scale)
+    readonly property real seekbar_radius: MainCtx.dp(5, scale)
 
     readonly property int contextButton_width: icon_normal
     readonly property int contextButton_margin: margin_xxsmall
@@ -203,7 +210,7 @@ QtObject {
     readonly property int gridCover_video_height: ( gridCover_video_width * 10.0 ) / 16
     readonly property int gridCover_video_border: MainCtx.dp(4, scale)
 
-    readonly property int gridCover_radius: MainCtx.dp(4, scale)
+    readonly property int gridCover_radius: MainCtx.dp(8, scale)
 
     readonly property int expandCover_music_height: MainCtx.dp(171, scale)
     readonly property int expandCover_music_width: MainCtx.dp(171, scale)
@@ -327,8 +334,8 @@ QtObject {
     readonly property int controlBarBookmarksHeight: icon_xsmall * 0.9
 
     // Player control layout
-    readonly property int controlLayoutHeight: MainCtx.dp(64, scale)
-    readonly property int controlLayoutHeightPinned: MainCtx.dp(32, scale)
+    readonly property int controlLayoutHeight: MainCtx.dp(52, scale)
+    readonly property int controlLayoutHeightPinned: MainCtx.dp(40, scale)
 
     // Scroll bar (size means width or height, depending on the orientation):
     readonly property real scrollBarInteractingSize: MainCtx.dp(8, scale)

@@ -17,6 +17,7 @@
  *****************************************************************************/
 import QtQuick
 import QtQml.Models
+import QtQuick.Templates as T
 
 
 import VLC.MainInterface
@@ -62,33 +63,61 @@ Widgets.PageExt {
                 Navigation.parentItem:  root
                 Navigation.downItem: urlListDisplay.item ?? null
 
-                Widgets.TextFieldExt {
-                    id: searchField
-
-                    focus: true
+                Row {
                     anchors.centerIn: parent
+                    spacing: VLCStyle.dp(8, VLCStyle.scale)
+                    width: parent.width * 0.72
                     height: VLCStyle.dp(32, VLCStyle.scale)
-                    width: parent.width * .6
-                    placeholderText: qsTr("Paste or write the URL here")
-                    selectByMouse: true
 
-                    onAccepted: {
-                        if (urlListDisplay.status == Loader.Ready)
-                            urlListDisplay.item.model.addAndPlay(text)
-                        else
-                            MainPlaylistController.append([text], true)
+                    Widgets.TextFieldExt {
+                        id: searchField
+
+                        focus: true
+                        height: VLCStyle.dp(32, VLCStyle.scale)
+                        width: parent.width - saveStreamBtn.width - parent.spacing
+                        placeholderText: qsTr("Paste or write the URL here")
+                        selectByMouse: true
+
+                        onAccepted: {
+                            if (urlListDisplay.status == Loader.Ready)
+                                urlListDisplay.item.model.addAndPlay(text)
+                            else
+                                MainPlaylistController.append([text], true)
+                        }
+
+                        Keys.priority: Keys.AfterItem
+                        Keys.onPressed: (event) => searchFieldContainer.Navigation.defaultKeyAction(event)
+
+                        //ideally we should use Keys.onShortcutOverride but it doesn't
+                        //work with TextField before 5.13 see QTBUG-68711
+                        onActiveFocusChanged: {
+                            if (activeFocus)
+                                MainCtx.useGlobalShortcuts = false
+                            else
+                                MainCtx.useGlobalShortcuts = true
+                        }
                     }
 
-                    Keys.priority: Keys.AfterItem
-                    Keys.onPressed: (event) => searchFieldContainer.Navigation.defaultKeyAction(event)
-
-                    //ideally we should use Keys.onShortcutOverride but it doesn't
-                    //work with TextField before 5.13 see QTBUG-68711
-                    onActiveFocusChanged: {
-                        if (activeFocus)
-                            MainCtx.useGlobalShortcuts = false
-                        else
-                            MainCtx.useGlobalShortcuts = true
+                    T.Button {
+                        id: saveStreamBtn
+                        height: VLCStyle.dp(32, VLCStyle.scale)
+                        leftPadding: VLCStyle.dp(12, VLCStyle.scale)
+                        rightPadding: VLCStyle.dp(12, VLCStyle.scale)
+                        background: Rectangle {
+                            radius: VLCStyle.button_radius
+                            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
+                            border.width: 1
+                            border.color: theme.accent
+                        }
+                        contentItem: T.Label {
+                            text: qsTr("+ Save Stream...")
+                            color: theme.fg.primary
+                            font.pixelSize: VLCStyle.fontSize_small
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        onClicked: Redesign.openNetworkStreamDialog()
                     }
                 }
             }

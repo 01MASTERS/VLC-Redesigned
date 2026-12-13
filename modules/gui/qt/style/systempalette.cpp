@@ -302,33 +302,46 @@ SystemPalette::SystemPalette(QObject* parent)
 
 }
 
+void SystemPalette::syncAccentFromCtx()
+{
+    if (!m_ctx)
+        return;
+
+    const QColor c = m_ctx->accentColor();
+    if (!c.isValid())
+        return;
+
+    orange500 = c;
+    orange800 = c.darker(115);
+    orange400 = c.lighter(115);
+    orange200 = setColorAlpha(c, 0.25f);
+}
+
 void SystemPalette::componentComplete()
 {
+    assert(m_ctx);
+    char* accentColor = var_InheritString(m_ctx->getIntf(), "qt-accent-color");
+    assert(accentColor);
+
+    if (!strcmp(accentColor, "default"))
     {
-        assert(m_ctx);
-        char* accentColor = var_InheritString(m_ctx->getIntf(), "qt-accent-color");
-        assert(accentColor);
-
-        if (!strcmp(accentColor, "default"))
-        {
-            // Use default
-        }
-        else if (!strcmp(accentColor, "system"))
-        {
-            assert(qApp);
-            const auto palette = qApp->palette();
-
-            orange500 = palette.color(QPalette::Normal, QPalette::Accent);
-            orange800 = orange500.lighter(150);
-        }
-        else
-        {
-            orange500 = QColor(accentColor);
-            orange800 = orange500.lighter(150);
-        }
-
-        free(accentColor);
+        syncAccentFromCtx();
     }
+    else if (!strcmp(accentColor, "system"))
+    {
+        assert(qApp);
+        const auto palette = qApp->palette();
+
+        orange500 = palette.color(QPalette::Normal, QPalette::Accent);
+        orange800 = orange500.darker(115);
+    }
+    else
+    {
+        orange500 = QColor(accentColor);
+        orange800 = orange500.darker(115);
+    }
+
+    free(accentColor);
 
     updatePalette();
 }
@@ -375,7 +388,17 @@ void SystemPalette::setCtx(MainCtx* ctx)
 {
     if (ctx == m_ctx)
         return;
+    if (m_ctx)
+        disconnect(m_ctx, &MainCtx::accentColorChanged, this, nullptr);
     m_ctx = ctx;
+    if (m_ctx)
+    {
+        connect(m_ctx, &MainCtx::accentColorChanged, this, [this]() {
+            syncAccentFromCtx();
+            updatePalette();
+        });
+        syncAccentFromCtx();
+    }
     emit ctxChanged();
     updatePalette();
 }
@@ -714,14 +737,14 @@ void SystemPalette::makeDarkPalette()
         setColor(CS, C::Decoration, C::VisualFocus, C::Normal, setColorAlpha(Qt::white, 0.0) );
         setColor(CS, C::Decoration, C::VisualFocus, C::Focused, Qt::white );
 
-        setColor(CS, C::Decoration, C::Border, C::Normal, setColorAlpha(Qt::white, 0.4) );
-        setColor(CS, C::Decoration, C::Border, C::Focused, setColorAlpha(Qt::white, 0.7) );
-        setColor(CS, C::Decoration, C::Border, C::Hovered, setColorAlpha(Qt::white, 0.7) );
+        setColor(CS, C::Decoration, C::Border, C::Normal, setColorAlpha(Qt::white, 0.12) );
+        setColor(CS, C::Decoration, C::Border, C::Focused, orange500 );
+        setColor(CS, C::Decoration, C::Border, C::Hovered, setColorAlpha(Qt::white, 0.28) );
         setColor(CS, C::Decoration, C::Border, C::Disabled, setColorAlpha(Qt::white, 0.0) );
 
-        setColor(CS, C::Decoration, C::Shadow, C::Normal, setColorAlpha(Qt::black, 0.22));
+        setColor(CS, C::Decoration, C::Shadow, C::Normal, setColorAlpha(Qt::black, 0.35));
 
-        setColor(CS, C::Decoration, C::Separator, C::Normal, darkGrey800);
+        setColor(CS, C::Decoration, C::Separator, C::Normal, darkGrey600);
 
         setColor(CS, C::Decoration, C::Accent, C::Normal, orange500);
         setColor(CS, C::Fg, C::Link, C::Normal, orange500);
@@ -730,9 +753,9 @@ void SystemPalette::makeDarkPalette()
     //window banner & miniplayer
     {
         C::ColorSet CS = C::Window;
-        setColor(CS, C::Bg, C::Primary, C::Normal, Qt::black); //FIXME
-        setColor(CS, C::Bg, C::Secondary, C::Normal, Qt::black);
-        setColor(CS, C::Decoration, C::Border, C::Normal, darkGrey800); //FIXME not a predef
+        setColor(CS, C::Bg, C::Primary, C::Normal, darkGrey100);
+        setColor(CS, C::Bg, C::Secondary, C::Normal, darkGrey200);
+        setColor(CS, C::Decoration, C::Border, C::Normal, setColorAlpha(Qt::white, 0.10));
     }
 
     //badges
@@ -808,11 +831,15 @@ void SystemPalette::makeDarkPalette()
     //Accent Buttons
     {
         C::ColorSet CS = C::ButtonAccent;
+        const qreal luma = 0.299 * orange500.red() + 0.587 * orange500.green() + 0.114 * orange500.blue();
+        const QColor accentFg = (luma >= 125.0) ? QColor(0x11, 0x11, 0x11) : QColor(Qt::white);
+
         setColor(CS, C::Bg, C::Primary, C::Normal, orange500);
-        setColor(CS, C::Bg, C::Primary, C::Pressed, QColor("#e67a30"));  //FIXME not a predef
+        setColor(CS, C::Bg, C::Primary, C::Hovered, orange400);
+        setColor(CS, C::Bg, C::Primary, C::Pressed, orange800);
         setColor(CS, C::Bg, C::Primary, C::Disabled, setColorAlpha(Qt::white, 0.2));
 
-        setColor(CS, C::Fg, C::Primary, C::Normal, Qt::white);
+        setColor(CS, C::Fg, C::Primary, C::Normal, accentFg);
         setColor(CS, C::Fg, C::Primary, C::Disabled, setColorAlpha(Qt::white, 0.3));
 
         setColor(CS, C::Decoration, C::Border, C::Normal, Qt::transparent);

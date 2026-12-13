@@ -133,4 +133,28 @@
         <file alias="addon_red.svg">pixmaps/addons/addon_red.svg</file>
         <file alias="addon_yellow.svg">pixmaps/addons/addon_yellow.svg</file>
     </qresource>
+    <qresource prefix="/twotone">
+        <file alias="open_file.svg">pixmaps/icons_twotone/open_file.svg</file>
+        <file alias="open_multiple.svg">pixmaps/icons_twotone/open_multiple.svg</file>
+        <file alias="open_folder.svg">pixmaps/icons_twotone/open_folder.svg</file>
+        <file alias="open_disc.svg">pixmaps/icons_twotone/open_disc.svg</file>
+        <file alias="open_network.svg">pixmaps/icons_twotone/open_network.svg</file>
+        <file alias="open_capture.svg">pixmaps/icons_twotone/open_capture.svg</file>
+        <file alias="open_clipboard.svg">pixmaps/icons_twotone/open_clipboard.svg</file>
+        <file alias="open_recent.svg">pixmaps/icons_twotone/open_recent.svg</file>
+        <file alias="save_playlist.svg">pixmaps/icons_twotone/save_playlist.svg</file>
+        <file alias="convert.svg">pixmaps/icons_twotone/convert.svg</file>
+        <file alias="stream.svg">pixmaps/icons_twotone/stream.svg</file>
+        <file alias="profile.svg">pixmaps/icons_twotone/profile.svg</file>
+        <file alias="shortcuts.svg">pixmaps/icons_twotone/shortcuts.svg</file>
+        <file alias="customize.svg">pixmaps/icons_twotone/customize.svg</file>
+        <file alias="plugins.svg">pixmaps/icons_twotone/plugins.svg</file>
+        <file alias="settings.svg">pixmaps/icons_twotone/settings.svg</file>
+        <file alias="about.svg">pixmaps/icons_twotone/about.svg</file>
+        <file alias="quick_prefs.svg">pixmaps/icons_twotone/quick_prefs.svg</file>
+        <file alias="pip_btn.svg">pixmaps/icons_twotone/pip_btn.svg</file>
+        <file alias="audio_waves.svg">pixmaps/icons_twotone/audio_waves.svg</file>
+        <file alias="subtitles_cc.svg">pixmaps/icons_twotone/subtitles_cc.svg</file>
+        <file alias="library_drawer.svg">pixmaps/icons_twotone/library_drawer.svg</file>
+    </qresource>
 </RCC>

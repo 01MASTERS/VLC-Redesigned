@@ -20,10 +20,12 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Templates as T
+import QtQuick.Layouts
 
 import VLC.MediaLibrary
 
 import VLC.MainInterface
+import VLC.Playlist
 import VLC.Widgets as Widgets
 import VLC.Util
 import VLC.Style
@@ -500,6 +502,166 @@ Widgets.PageExt {
                             contentYBehavior.enabled = true
                             Helpers.positionFlickableToContainItem(flickable, item)
                             contentYBehavior.enabled = false
+                        }
+                    }
+                }
+            }
+
+            // Listen Again (Recent Media / Audio History - Area 5)
+            Widgets.ViewHeader {
+                text: qsTr("Listen Again")
+                visible: listenAgainRow.visible
+                view: listenAgainRow
+            }
+
+            MediaView {
+                id: listenAgainRow
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: currentItem?.contentHeight ?? implicitHeight
+                visible: model.count !== 0
+                listHeaderPositioning: ListView.InlineHeader
+                enableBeginningFade: false
+                enableEndFade: false
+                listSectionProperty: ""
+                interactive: false
+                emptyLabel: null
+                reuseItems: !MainCtx.gridView
+                listCoverWidth: root.listCoverWidth
+                listCoverHeight: root.listCoverHeight
+                listCoverRadius: root.listCoverRadius
+                Navigation.parentItem: mediaRows
+                model: MLRecentMediaModel {
+                    ml: MediaLib
+                    chunkSize: VLCStyle.gridView_maxNbItemPerRow_square
+                    limit: MainCtx.gridView ? Math.max(listenAgainRow.currentItem?.nbItemPerRow ?? null, 1) : 5
+                }
+            }
+
+            // Frequently Visited Folders (Area 5)
+            ColumnLayout {
+                width: parent.width
+                spacing: VLCStyle.dp(8, VLCStyle.scale)
+                property var foldersList: Redesign.frequentFolders()
+                visible: foldersList.length > 0
+
+                T.Label {
+                    text: qsTr("Frequently Visited Folders")
+                    color: theme.fg.primary
+                    font.pixelSize: VLCStyle.fontSize_xlarge
+                    font.weight: Font.DemiBold
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: VLCStyle.dp(10, VLCStyle.scale)
+                    Repeater {
+                        model: parent.parent.foldersList
+                        T.Button {
+                            required property var modelData
+                            implicitWidth: VLCStyle.dp(200, VLCStyle.scale)
+                            implicitHeight: VLCStyle.dp(54, VLCStyle.scale)
+                            hoverEnabled: true
+                            background: Rectangle {
+                                radius: VLCStyle.card_radius
+                                color: parent.hovered
+                                       ? (theme.palette.isDark ? "#232328" : "#E6E6EB")
+                                       : (theme.palette.isDark ? "#18181B" : "#EFEFF2")
+                                border.width: 1
+                                border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+                            }
+                            contentItem: RowLayout {
+                                spacing: VLCStyle.dp(10, VLCStyle.scale)
+                                T.Label { text: "\uD83D\uDCC1"; font.pixelSize: VLCStyle.dp(18, VLCStyle.scale) }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+                                    T.Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.name || ""
+                                        color: theme.fg.primary
+                                        font.pixelSize: VLCStyle.fontSize_small
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+                                    T.Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.path || ""
+                                        color: theme.fg.secondary
+                                        font.pixelSize: VLCStyle.dp(10, VLCStyle.scale)
+                                        elide: Text.ElideMiddle
+                                    }
+                                }
+                            }
+                            onClicked: {
+                                MainPlaylistController.append([modelData.path], true)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Network Stream Playlists + Quick Add Card (Area 5)
+            ColumnLayout {
+                id: homeStreamsSection
+                width: parent.width
+                spacing: VLCStyle.dp(8, VLCStyle.scale)
+                property int stRev: 0
+                Connections {
+                    target: Redesign
+                    function onStreamPlaylistsChanged() { homeStreamsSection.stRev += 1 }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    T.Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Network Streams")
+                        color: theme.fg.primary
+                        font.pixelSize: VLCStyle.fontSize_xlarge
+                        font.weight: Font.DemiBold
+                    }
+                    Widgets.ButtonExt {
+                        text: qsTr("+ Add Network Stream")
+                        onClicked: Redesign.openNetworkStreamDialog()
+                    }
+                }
+
+                Flow {
+                    id: homeStreamsFlow
+                    Layout.fillWidth: true
+                    spacing: VLCStyle.dp(10, VLCStyle.scale)
+                    Repeater {
+                        model: { void(homeStreamsSection.stRev); return Redesign.savedStreamPlaylists() }
+                        T.Button {
+                            required property var modelData
+                            implicitWidth: VLCStyle.dp(220, VLCStyle.scale)
+                            implicitHeight: VLCStyle.dp(54, VLCStyle.scale)
+                            hoverEnabled: true
+                            background: Rectangle {
+                                radius: VLCStyle.card_radius
+                                color: parent.hovered
+                                       ? (theme.palette.isDark ? "#232328" : "#E6E6EB")
+                                       : (theme.palette.isDark ? "#18181B" : "#EFEFF2")
+                                border.width: 1
+                                border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+                            }
+                            contentItem: RowLayout {
+                                spacing: VLCStyle.dp(10, VLCStyle.scale)
+                                T.Label { text: "\uD83C\uDF10"; font.pixelSize: VLCStyle.dp(18, VLCStyle.scale) }
+                                T.Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.name || qsTr("Stream")
+                                    color: theme.fg.primary
+                                    font.pixelSize: VLCStyle.fontSize_small
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            onClicked: {
+                                if (modelData.urls && modelData.urls.length > 0)
+                                    MainPlaylistController.append(modelData.urls, true)
+                            }
                         }
                     }
                 }

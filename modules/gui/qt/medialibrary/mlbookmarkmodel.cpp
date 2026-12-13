@@ -274,6 +274,20 @@ void MLBookmarkModel::add()
     });
 }
 
+void MLBookmarkModel::removeAt( int row )
+{
+    if ( row < 0 || row >= rowCount() )
+        return;
+    remove( { index( row, 0 ) } );
+}
+
+void MLBookmarkModel::renameAt( int row, const QString& name )
+{
+    if ( row < 0 || row >= rowCount() || name.trimmed().isEmpty() )
+        return;
+    setData( index( row, 0 ), name.trimmed(), Qt::EditRole );
+}
+
 void MLBookmarkModel::remove( const QModelIndexList &indexes )
 {
     if (m_currentMediaId == 0)
@@ -323,6 +337,13 @@ void MLBookmarkModel::clear()
             endResetModel();
         }
     });
+}
+
+void MLBookmarkModel::selectRow( int row )
+{
+    if ( row < 0 || row >= rowCount() )
+        return;
+    select( index( row, 0 ) );
 }
 
 void MLBookmarkModel::select(const QModelIndex &index)
@@ -404,10 +425,13 @@ void MLBookmarkModel::updateMediaId(uint64_t revision, const QString &mediaUri)
             ctx.newMLid = mlMedia->i_id;
             vlc_ml_release( mlMedia );
         }
-        vlc_ml_query_params_t params = vlc_ml_query_params_create();
-        params.i_sort = sort;
-        params.b_desc = desc;
-        ctx.newBookmarks.reset( vlc_ml_list_media_bookmarks( ml, &params, ctx.newMLid ) );
+        if ( ctx.newMLid != 0 )
+        {
+            vlc_ml_query_params_t params = vlc_ml_query_params_create();
+            params.i_sort = sort;
+            params.b_desc = desc;
+            ctx.newBookmarks.reset( vlc_ml_list_media_bookmarks( ml, &params, ctx.newMLid ) );
+        }
     },
     //UI thread
     [this, revision](quint64, Ctx& ctx) {
@@ -422,7 +446,6 @@ void MLBookmarkModel::updateMediaId(uint64_t revision, const QString &mediaUri)
             beginResetModel();
             m_bookmarks = std::move(ctx.newBookmarks);
             m_currentMediaId = ctx.newMLid;
-            refresh(MLBOOKMARKMODEL_REFRESH);
             endResetModel();
         }
     });

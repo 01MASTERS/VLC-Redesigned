@@ -20,7 +20,6 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
 
-
 import VLC.MainInterface
 import VLC.Player
 import VLC.Style
@@ -30,12 +29,12 @@ import VLC.Util
 FocusScope {
     id: resumePanel
 
-    property int maxWidth
+    property int maxWidth: VLCStyle.dp(520, VLCStyle.scale)
 
-    implicitHeight: continueBtn.y + continueBtn.implicitHeight
-    implicitWidth: maxWidth
+    implicitHeight: pillContainer.implicitHeight
+    implicitWidth: Math.min(maxWidth > 0 ? maxWidth : VLCStyle.dp(520, VLCStyle.scale), pillContainer.implicitWidth)
 
-    baselineOffset: label.baselineOffset
+    baselineOffset: pillLabel.baselineOffset
 
     visible: false
     enabled: visible
@@ -45,8 +44,7 @@ FocusScope {
 
     signal hidden()
 
-    function showResumePanel ()
-    {
+    function showResumePanel() {
         resumePanel.visible = true
         continueBtn.forceActiveFocus()
         resumeTimeout.start()
@@ -61,7 +59,7 @@ FocusScope {
 
     Timer {
         id: resumeTimeout
-        interval: 10000
+        interval: 12000
         onTriggered: {
             resumePanel.visible = false
             hidden()
@@ -84,7 +82,6 @@ FocusScope {
         colorSet: ColorContext.Window
     }
 
-
     Component.onCompleted: {
         if (Player.canRestorePlayback) {
             showResumePanel()
@@ -95,100 +92,95 @@ FocusScope {
         hideResumePanel()
     }
 
-    TextMetrics {
-        id: textMetrics
+    Rectangle {
+        id: pillContainer
+        anchors.centerIn: parent
+        implicitWidth: pillRow.implicitWidth + VLCStyle.dp(24, VLCStyle.scale)
+        implicitHeight: VLCStyle.dp(42, VLCStyle.scale)
+        radius: VLCStyle.dialog_radius
+        color: theme.palette.isDark ? Qt.rgba(0.09, 0.09, 0.1, 0.94) : Qt.rgba(0.96, 0.96, 0.97, 0.96)
+        border.width: 1
+        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
 
-        font: label.font
-        text: label.text
-    }
+        RowLayout {
+            id: pillRow
+            anchors.centerIn: parent
+            spacing: VLCStyle.dp(12, VLCStyle.scale)
 
-    //FIXME use the right xxxLabel class
-    T.Label {
-        id: label
-
-        anchors.topMargin: VLCStyle.margin_small
-        anchors.top: parent.top
-        anchors.left: parent.left
-
-        color: theme.fg.primary
-        font.pixelSize: VLCStyle.fontSize_normal
-        font.bold: true
-        wrapMode: Text.Wrap
-
-        text: qsTr("Do you want to restart the playback where you left off?")
-    }
-
-    Widgets.ButtonExt {
-        id: continueBtn
-
-        anchors.verticalCenter: label.verticalCenter
-        anchors.left: label.right
-        anchors.leftMargin: VLCStyle.margin_xsmall
-
-        text: qsTr("Continue")
-
-        AccessibleCompat.id: "resumeContinueButton"
-
-        font.bold: true
-        color: theme.fg.primary
-        focus: true
-        onClicked: {
-            Player.restorePlaybackPos()
-            hideResumePanel()
-        }
-
-        Navigation.parentItem: resumePanel
-        Navigation.rightItem: closeBtn
-        Keys.priority: Keys.AfterItem
-        Keys.onPressed: (event) =>  continueBtn.Navigation.defaultKeyAction(event)
-    }
-
-    Widgets.ButtonExt {
-        id: closeBtn
-
-        anchors.verticalCenter: label.verticalCenter
-        anchors.left: continueBtn.right
-
-        text: qsTr("Dismiss")
-
-        AccessibleCompat.id: "resumeDismissButton"
-
-        font.bold: true
-        color: theme.fg.primary
-        onClicked: hideResumePanel()
-
-        Navigation.parentItem: resumePanel
-        Navigation.leftItem: continueBtn
-        Keys.priority: Keys.AfterItem
-        Keys.onPressed: (event) => closeBtn.Navigation.defaultKeyAction(event)
-    }
-
-    states: [
-        State {
-            name: "small"
-
-            PropertyChanges {
-                label.width: resumePanel.maxWidth
-                continueBtn.anchors.leftMargin: -VLCStyle.margin_xsmall
+            T.Label {
+                id: pillLabel
+                text: qsTr("You already watched part of this file")
+                color: theme.fg.primary
+                font.pixelSize: VLCStyle.fontSize_normal
+                font.weight: Font.Medium
+                elide: Text.ElideRight
+                Layout.maximumWidth: VLCStyle.dp(270, VLCStyle.scale)
             }
 
-            AnchorChanges {
-                target: continueBtn
+            T.Button {
+                id: continueBtn
+                AccessibleCompat.id: "resumeContinueButton"
+                focus: true
+                padding: 0
+                leftPadding: VLCStyle.dp(14, VLCStyle.scale)
+                rightPadding: VLCStyle.dp(14, VLCStyle.scale)
+                implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
+                hoverEnabled: true
 
-                anchors.top: label.bottom
-                anchors.verticalCenter: undefined
-                anchors.left: parent.left
+                contentItem: T.Label {
+                    text: qsTr("Continue Watching")
+                    color: "#FFFFFF"
+                    font.pixelSize: VLCStyle.fontSize_small
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                background: Rectangle {
+                    radius: VLCStyle.button_radius
+                    color: parent.hovered ? Qt.lighter(theme.accent, 1.12) : theme.accent
+                }
+
+                onClicked: {
+                    Player.restorePlaybackPos()
+                    hideResumePanel()
+                }
+
+                Navigation.parentItem: resumePanel
+                Navigation.rightItem: closeBtn
+                Keys.priority: Keys.AfterItem
+                Keys.onPressed: (event) => continueBtn.Navigation.defaultKeyAction(event)
             }
 
-            AnchorChanges {
-                target: closeBtn
+            T.Button {
+                id: closeBtn
+                AccessibleCompat.id: "resumeDismissButton"
+                implicitWidth: VLCStyle.dp(24, VLCStyle.scale)
+                implicitHeight: VLCStyle.dp(24, VLCStyle.scale)
+                padding: 0
+                hoverEnabled: true
 
-                anchors.top: label.bottom
-                anchors.verticalCenter: undefined
+                contentItem: Widgets.IconLabel {
+                    text: VLCIcons.close
+                    color: parent.hovered ? theme.fg.primary : theme.fg.secondary
+                    font.pixelSize: VLCStyle.dp(12, VLCStyle.scale)
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                background: Rectangle {
+                    radius: VLCStyle.button_radius
+                    color: parent.hovered ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08)) : "transparent"
+                }
+
+                onClicked: hideResumePanel()
+
+                Navigation.parentItem: resumePanel
+                Navigation.leftItem: continueBtn
+                Keys.priority: Keys.AfterItem
+                Keys.onPressed: (event) => closeBtn.Navigation.defaultKeyAction(event)
             }
         }
-    ]
-
-    state: (textMetrics.width + VLCStyle.margin_xsmall + continueBtn.width + closeBtn.width
-            > maxWidth) ? "small" : ""
+    }
 }

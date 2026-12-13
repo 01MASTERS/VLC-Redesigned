@@ -20,9 +20,26 @@ import QtQuick
 import VLC.MediaLibrary
 import VLC.Dialogs
 import VLC.Menus
+import VLC.Player
+import VLC.MainInterface
 
 Item {
-    ShortcutExt{ sequence:"Ctrl+B"; onActivated: DialogsProvider.bookmarksDialog() }
+    MLBookmarkModel {
+        id: globalBookmarkModel
+        ml: MediaLib
+        player: Player
+    }
+
+    ShortcutExt{
+        sequence: "Ctrl+B"
+        onActivated: {
+            globalBookmarkModel.add()
+            MainCtx.rightDrawerTab = 1
+            MainCtx.quickPrefsVisible = false
+            MainCtx.playqueuePanel.visible = true
+            MainCtx.triggerShortcutOsd(qsTr("Bookmark Added"), "Ctrl + B")
+        }
+    }
 
     MLRecentMediaModel {
         id: recentModel

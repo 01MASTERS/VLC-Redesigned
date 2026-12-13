@@ -88,17 +88,26 @@ NativeMenu {
             "text": qsTr("Add to a playlist"),
             "action": addToAPlaylist
         }, {
-            "text": qsTr("Mark as seen"),
+            "text": qsTr("Mark as Watched"),
             "action": markSeen,
             "visible": _showSeen
         }, {
-            "text": qsTr("Mark as unseen"),
+            "text": qsTr("Mark as Unwatched"),
             "action": markUnseen,
             "visible": _showUnseen
         }, {
             "text": qsTr("Open Containing Folder"),
             "action": openContainingFolder,
             "visible": _openContainingFolder
+        }, {
+            "text": qsTr("Stream..."),
+            "action": function() { DialogsProvider.openAndStreamingDialogs() }
+        }, {
+            "text": qsTr("Convert / Save..."),
+            "action": function() { DialogsProvider.openAndTranscodingDialogs() }
+        }, {
+            "text": qsTr("Manage Subtitles..."),
+            "action": function() { Redesign.openSubtitlesBatchDialog(0) }
         }, {
             "text": qsTr("Delete"),
             "action": deleteStream,

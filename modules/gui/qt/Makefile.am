@@ -334,6 +334,7 @@ libqt_plugin_la_SOURCES = \
 	util/proxycolumnmodel.hpp \
 	util/registry.cpp util/registry.hpp \
 	util/renderer_manager.cpp util/renderer_manager.hpp \
+	util/redesign_controller.cpp util/redesign_controller.hpp \
 	util/singleton.hpp \
 	util/soutchain.cpp util/soutchain.hpp \
 	util/validators.cpp util/validators.hpp \
@@ -527,6 +528,7 @@ nodist_libqt_plugin_la_SOURCES = \
 	util/effects_image_provider.moc.cpp \
 	util/flickable_scroll_handler.moc.cpp \
 	util/renderer_manager.moc.cpp \
+	util/redesign_controller.moc.cpp \
 	util/validators.moc.cpp \
 	util/varchoicemodel.moc.cpp \
 	util/variables.moc.cpp \
@@ -1011,7 +1013,29 @@ libqt_plugin_la_RES = \
 	pixmaps/sd/radio.svg \
 	pixmaps/sd/screen.svg \
 	pixmaps/sd/stream.svg \
-	pixmaps/sd/unknown.svg
+	pixmaps/sd/unknown.svg \
+	pixmaps/icons_twotone/open_file.svg \
+	pixmaps/icons_twotone/open_multiple.svg \
+	pixmaps/icons_twotone/open_folder.svg \
+	pixmaps/icons_twotone/open_disc.svg \
+	pixmaps/icons_twotone/open_network.svg \
+	pixmaps/icons_twotone/open_capture.svg \
+	pixmaps/icons_twotone/open_clipboard.svg \
+	pixmaps/icons_twotone/open_recent.svg \
+	pixmaps/icons_twotone/save_playlist.svg \
+	pixmaps/icons_twotone/convert.svg \
+	pixmaps/icons_twotone/stream.svg \
+	pixmaps/icons_twotone/profile.svg \
+	pixmaps/icons_twotone/shortcuts.svg \
+	pixmaps/icons_twotone/customize.svg \
+	pixmaps/icons_twotone/plugins.svg \
+	pixmaps/icons_twotone/settings.svg \
+	pixmaps/icons_twotone/about.svg \
+	pixmaps/icons_twotone/quick_prefs.svg \
+	pixmaps/icons_twotone/pip_btn.svg \
+	pixmaps/icons_twotone/audio_waves.svg \
+	pixmaps/icons_twotone/subtitles_cc.svg \
+	pixmaps/icons_twotone/library_drawer.svg
 
 if HAVE_WIN32
 libqt_plugin_la_RES += \
@@ -1058,8 +1082,15 @@ libqml_module_dialogs_a_CPPFLAGS = $(libqt_plugin_la_CPPFLAGS)
 libqml_module_dialogs_a_QML = \
 	dialogs/dialogs/qml/CustomDialog.qml \
 	dialogs/dialogs/qml/Dialogs.qml \
+	dialogs/dialogs/qml/FirstRunOnboardingDialog.qml \
+	dialogs/dialogs/qml/KeyboardShortcutsDialog.qml \
 	dialogs/dialogs/qml/ModalDialog.qml \
+	dialogs/dialogs/qml/NewPlaylistDialog.qml \
+	dialogs/dialogs/qml/OpenNetworkStreamDialog.qml \
+	dialogs/dialogs/qml/SettingsDialog.qml \
+	dialogs/dialogs/qml/SubtitlesBatchDialog.qml \
 	dialogs/dialogs/qml/WindowDialog.qml \
+	dialogs/toolbar/qml/CustomizePlayerDialog.qml \
 	dialogs/toolbar/qml/EditorDNDDelegate.qml \
 	dialogs/toolbar/qml/EditorDNDView.qml\
 	dialogs/toolbar/qml/EditorDummyButton.qml \
@@ -1137,6 +1168,10 @@ libqml_module_medialibrary_a_QML = \
 	medialibrary/qml/MusicAlbumSectionDelegate.qml \
 	medialibrary/qml/MLGlobalShortcuts.qml \
 	medialibrary/qml/Bookmarks.qml \
+	medialibrary/qml/CompactLibraryDrawer.qml \
+	medialibrary/qml/MLBookmarkHelper.qml \
+	medialibrary/qml/MLPlaylistHelper.qml \
+	medialibrary/qml/MLRecentHelper.qml \
 	medialibrary/qml/MLContextMenu.qml \
 	medialibrary/qml/MLDragItem.qml \
 	medialibrary/qml/MLTableColumns.qml \
@@ -1151,6 +1186,7 @@ libqml_module_menus_a_ModulePath = VLC/Menus
 libqml_module_menus_a_CXXFLAGS = $(libqt_plugin_la_CXXFLAGS)
 libqml_module_menus_a_CPPFLAGS = $(libqt_plugin_la_CPPFLAGS)
 libqml_module_menus_a_QML = \
+	menus/qml/ConsolidatedTopMenu.qml \
 	menus/qml/GlobalShortcuts.qml \
 	menus/qml/Menubar.qml \
 	menus/qml/ShortcutExt.qml
@@ -1198,6 +1234,7 @@ libqml_module_player_a_QML = \
 	player/qml/PlayerPlaylistVisibilityFSM.qml \
 	player/qml/PlayerToolbarVisibilityFSM.qml \
 	player/qml/MinimalView.qml \
+	player/qml/QuickPreferencesDrawer.qml \
 	player/qml/ResumeDialog.qml \
 	player/qml/SliderBar.qml \
 	player/qml/TopBar.qml \
@@ -1225,6 +1262,7 @@ libqml_module_playercontrols_a_QML = \
 	player/qml/controlbarcontrols/HighResolutionTimeWidget.qml \
 	player/qml/controlbarcontrols/ArtworkInfoWidget.qml \
 	player/qml/controlbarcontrols/AspectRatioWidget.qml \
+	player/qml/controlbarcontrols/AudioPopupButton.qml \
 	player/qml/controlbarcontrols/AtoBButton.qml \
 	player/qml/controlbarcontrols/BackButton.qml \
 	player/qml/controlbarcontrols/BookmarkButton.qml \
@@ -1325,6 +1363,7 @@ libqml_module_widgets_a_CXXFLAGS = $(libqt_plugin_la_CXXFLAGS)
 libqml_module_widgets_a_CPPFLAGS = $(libqt_plugin_la_CPPFLAGS)
 libqml_module_widgets_a_QML = \
 	widgets/qml/LabelExt.qml \
+	widgets/qml/SwitchExt.qml \
 	widgets/qml/ActionButtonOverlay.qml \
 	widgets/qml/ActionButtonPrimary.qml \
 	widgets/qml/BannerTabButton.qml \

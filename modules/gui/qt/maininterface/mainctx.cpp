@@ -44,6 +44,7 @@
 
 #include "util/color_scheme_model.hpp"
 #include "util/model_recovery_agent.hpp"
+#include "util/redesign_controller.hpp"
 
 #include "widgets/native/interface_widgets.hpp"     // bgWidget, videoWidget
 
@@ -263,10 +264,7 @@ MainCtx::MainCtx(qt_intf_t *_p_intf)
 
     if( var_InheritBool( p_intf, "qt-privacy-ask") )
     {
-        //postpone dialog call, as composition might not be ready yet
-        QMetaObject::invokeMethod(this, [](){
-            THEDP->firstRunDialog();
-        }, Qt::QueuedConnection);
+        m_firstrunOpen = true;
     }
     else if (m_medialib)
     {
@@ -300,6 +298,7 @@ MainCtx::MainCtx(qt_intf_t *_p_intf)
 #endif
 
     m_threadRunner = new ThreadRunner();
+    RedesignController::createInstance(p_intf);
 
     try {
         m_playlistRecoveryAgent = std::make_unique<ModelRecoveryAgent>(settings,
@@ -340,6 +339,9 @@ MainCtx::~MainCtx()
         settings->setValue( "grouping", m_grouping );
 
         settings->setValue( "color-scheme-index", m_colorScheme->currentIndex() );
+        settings->setValue( "accent-color-index", m_accentColorIndex );
+        settings->setValue( "accent-color-hex", m_accentColor.name() );
+        settings->setValue( "active-profile-name", m_activeProfileName );
 
         settings->setValue( "album-sections", m_albumSections );
 
@@ -367,6 +369,7 @@ MainCtx::~MainCtx()
 
     MediaLib::killInstance();
     m_medialib = nullptr;
+    RedesignController::killInstance();
 
     if (m_network_preparser)
         vlc_preparser_Delete(m_network_preparser);
@@ -482,12 +485,12 @@ void MainCtx::loadFromSettingsImpl(const bool callSignals)
 
     loadFromSettings(m_playqueuePanel->m_docked, "MainWindow/playqueue-panel-docked", true, m_playqueuePanel, &SidePanelCtx::dockedChanged);
     loadFromSettings(m_playqueuePanel->m_visible, "MainWindow/playqueue-panel-visible", false, m_playqueuePanel, &SidePanelCtx::visibleChanged);
-    loadFromSettings(m_playqueuePanel->m_width, "MainWindow/playqueue-panel-width", 120, m_playqueuePanel, &SidePanelCtx::widthChanged);
+    loadFromSettings(m_playqueuePanel->m_width, "MainWindow/playqueue-panel-width", 280, m_playqueuePanel, &SidePanelCtx::widthChanged);
 
     loadFromSettings(m_navigationPanel->m_visible, "MainWindow/navigation-panel-visible", true, m_navigationPanel, &SidePanelCtx::visibleChanged);
     loadFromSettings(m_navigationPanel->m_width, "MainWindow/navigation-panel-width", 120, m_navigationPanel, &SidePanelCtx::widthChanged);
 
-    loadFromSettings(m_playerPlaylistWidth, "MainWindow/player-playlist-width", 120, this, &MainCtx::playerPlaylistWidthChanged);
+    loadFromSettings(m_playerPlaylistWidth, "MainWindow/player-playlist-width", 280, this, &MainCtx::playerPlaylistWidthChanged);
     loadFromSettings(m_artistAlbumsWidth, "MainWindow/artist-albums-width", 120, this,  &MainCtx::artistAlbumsWidthChanged);
 
     loadFromSettings(m_gridView, "MainWindow/grid-view", true, this, &MainCtx::gridViewChanged);
@@ -500,8 +503,21 @@ void MainCtx::loadFromSettingsImpl(const bool callSignals)
 
     loadFromSettings(m_lyricsMode, "MainWindow/lyrics-mode", true, this, &MainCtx::lyricsModeChanged);
 
-    const auto colorSchemeIndex = getSettings()->value( "MainWindow/color-scheme-index", 0 ).toInt();
+    const auto colorSchemeIndex = getSettings()->value( "MainWindow/color-scheme-index", ColorSchemeModel::Night ).toInt();
     m_colorScheme->setCurrentIndex(colorSchemeIndex);
+
+    m_accentColorIndex = getSettings()->value( "MainWindow/accent-color-index", 0 ).toInt();
+    const QVariantList accents = accentColors();
+    if (m_accentColorIndex >= 0 && m_accentColorIndex < accents.size())
+    {
+        m_accentColor = QColor(accents[m_accentColorIndex].toMap().value(QStringLiteral("hex")).toString());
+    }
+    else
+    {
+        const QString hex = getSettings()->value( "MainWindow/accent-color-hex", QStringLiteral("#FF8800") ).toString();
+        m_accentColor = QColor(hex);
+    }
+    m_activeProfileName = getSettings()->value( "MainWindow/active-profile-name", QStringLiteral("Default") ).toString();
 
     /* user interface scale factor */
     auto userIntfScaleFactor = var_InheritFloat(p_intf, "qt-interface-scale");
@@ -639,6 +655,139 @@ void MainCtx::setPinOpacity(float pinOpacity)
     m_pinOpacity = pinOpacity;
 
     emit pinOpacityChanged();
+}
+
+QVariantList MainCtx::accentColors() const
+{
+    return {
+        QVariantMap{{QStringLiteral("name"), qtr("Orange")},  {QStringLiteral("hex"), QStringLiteral("#FF8800")}},
+        QVariantMap{{QStringLiteral("name"), qtr("Red")},     {QStringLiteral("hex"), QStringLiteral("#E5484D")}},
+        QVariantMap{{QStringLiteral("name"), qtr("Yellow")},  {QStringLiteral("hex"), QStringLiteral("#D4A72C")}},
+        QVariantMap{{QStringLiteral("name"), qtr("Green")},   {QStringLiteral("hex"), QStringLiteral("#30A46C")}},
+        QVariantMap{{QStringLiteral("name"), qtr("Teal")},    {QStringLiteral("hex"), QStringLiteral("#26A6BA")}},
+        QVariantMap{{QStringLiteral("name"), qtr("Blue")},    {QStringLiteral("hex"), QStringLiteral("#2D7FF9")}},
+        QVariantMap{{QStringLiteral("name"), qtr("Purple")},  {QStringLiteral("hex"), QStringLiteral("#9B51E0")}},
+        QVariantMap{{QStringLiteral("name"), qtr("Pink")},    {QStringLiteral("hex"), QStringLiteral("#E54B9C")}},
+        QVariantMap{{QStringLiteral("name"), qtr("Gray")},    {QStringLiteral("hex"), QStringLiteral("#8E9299")}}
+    };
+}
+
+void MainCtx::setAccentColorIndex(int index)
+{
+    const QVariantList list = accentColors();
+    if (index < 0 || index >= list.size())
+        return;
+    const QColor nextColor(list[index].toMap().value(QStringLiteral("hex")).toString());
+    if (m_accentColorIndex == index && m_accentColor == nextColor)
+        return;
+    m_accentColorIndex = index;
+    m_accentColor = nextColor;
+    config_PutPsz("qt-accent-color", qtu(m_accentColor.name()));
+    getSettings()->setValue("MainWindow/accent-color-index", m_accentColorIndex);
+    getSettings()->setValue("MainWindow/accent-color-hex", m_accentColor.name());
+    emit accentColorChanged();
+}
+
+void MainCtx::setAccentColor(const QColor& color)
+{
+    if (!color.isValid() || m_accentColor == color)
+        return;
+    m_accentColor = color;
+    const QVariantList list = accentColors();
+    m_accentColorIndex = -1;
+    for (int i = 0; i < list.size(); ++i)
+    {
+        if (QColor(list[i].toMap().value(QStringLiteral("hex")).toString()) == color)
+        {
+            m_accentColorIndex = i;
+            break;
+        }
+    }
+    config_PutPsz("qt-accent-color", qtu(m_accentColor.name()));
+    getSettings()->setValue("MainWindow/accent-color-index", m_accentColorIndex);
+    getSettings()->setValue("MainWindow/accent-color-hex", m_accentColor.name());
+    emit accentColorChanged();
+}
+
+void MainCtx::setQuickPrefsVisible(bool visible)
+{
+    if (m_quickPrefsVisible == visible)
+        return;
+    m_quickPrefsVisible = visible;
+    if (visible && m_playqueuePanel)
+        m_playqueuePanel->setVisible(false);
+    emit quickPrefsVisibleChanged();
+}
+
+void MainCtx::setQuickPrefsTab(int tab)
+{
+    if (tab < 0 || tab > 3 || m_quickPrefsTab == tab)
+        return;
+    m_quickPrefsTab = tab;
+    emit quickPrefsTabChanged();
+}
+
+void MainCtx::setRightDrawerTab(int tab)
+{
+    if (tab < 0 || tab > 2 || m_rightDrawerTab == tab)
+        return;
+    m_rightDrawerTab = tab;
+    emit rightDrawerTabChanged();
+}
+
+void MainCtx::setCompactLibraryOpen(bool open)
+{
+    if (m_compactLibraryOpen == open)
+        return;
+    m_compactLibraryOpen = open;
+    emit compactLibraryOpenChanged();
+}
+
+void MainCtx::setHideUI(bool hide)
+{
+    if (m_hideUI == hide)
+        return;
+    m_hideUI = hide;
+    emit hideUIChanged();
+}
+
+void MainCtx::setActiveProfileName(const QString& name)
+{
+    if (m_activeProfileName == name || name.isEmpty())
+        return;
+    m_activeProfileName = name;
+    getSettings()->setValue("MainWindow/active-profile-name", m_activeProfileName);
+    emit activeProfileNameChanged();
+}
+
+void MainCtx::setFirstrunOpen(bool open)
+{
+    if (m_firstrunOpen == open)
+        return;
+    m_firstrunOpen = open;
+    emit firstrunOpenChanged();
+}
+
+void MainCtx::triggerShortcutOsd(const QString& action, const QString& key)
+{
+    if (!getSettings()->value("MainWindow/shortcut-osd", true).toBool())
+        return;
+    m_shortcutOsdAction = action;
+    m_shortcutOsdKey = key;
+    ++m_shortcutOsdSeq;
+    emit shortcutOsdChanged();
+}
+
+void MainCtx::completeFirstrun()
+{
+    config_PutInt("metadata-network-access", 1);
+    config_PutInt("qt-privacy-ask", 0);
+    config_PutInt("qt-menubar", 0);
+    config_PutInt("qt-titlebar", 0);
+    config_SaveConfigFile(p_intf);
+    if (m_medialib)
+        QMetaObject::invokeMethod(m_medialib, &MediaLib::reload, Qt::QueuedConnection);
+    setFirstrunOpen(false);
 }
 
 inline void MainCtx::initSystray()
