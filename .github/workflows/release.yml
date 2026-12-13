@@ -39,7 +39,7 @@ jobs:
       - name: Cache prebuilt win64 contribs
         uses: actions/cache@v4
         with:
-          path: contrib/contrib-win64
+          path: contrib/x86_64-w64-mingw32
           key: win64-contrib-${{ steps.contrib.outputs.sha }}
 
       - name: Build VLC Redesigned (Win64)
