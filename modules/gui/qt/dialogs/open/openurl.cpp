@@ -125,10 +125,14 @@ void OpenUrlDialog::showEvent( QShowEvent* )
         assert( clipboard != NULL );
         QString txt = clipboard->text( QClipboard::Selection ).trimmed();
 
-        if( txt.isEmpty() || ( !txt.contains("://") && !QFile::exists(txt) ) )
+        const auto isLocalPathQuick = [](const QString &s) {
+            return !s.isEmpty() && s.length() < 1024 && !s.contains(QLatin1Char('\n'))
+                   && !s.startsWith(QLatin1String("\\\\")) && QFile::exists(s);
+        };
+        if( txt.isEmpty() || ( !txt.contains("://") && !isLocalPathQuick(txt) ) )
             txt = clipboard->text( QClipboard::Clipboard ).trimmed();
 
-        if( txt.contains( "://" ) || QFile::exists( txt ) )
+        if( txt.contains( "://" ) || isLocalPathQuick( txt ) )
             edit->setText( txt );
     }
 }

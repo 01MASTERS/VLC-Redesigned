@@ -33,6 +33,7 @@
 #include <vlc_actions.h>
 #include <vlc_aout.h>
 #include <vlc_configuration.h>
+#include <vlc_interrupt.h>
 #include <vlc_media_library.h>
 #include <vlc_modules.h>
 #include <vlc_player.h>
@@ -59,6 +60,8 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
@@ -139,12 +142,22 @@ QString categoryForActionName(const char *cfgName)
     return QStringLiteral("Playback");
 }
 
+struct ThumbReqCtx
+{
+    QPointer<RedesignController> owner;
+    quint64 id = 0;
+    QString url;
+    double pos = 0.0;
+};
+
 } // namespace
 
 RedesignController::RedesignController(qt_intf_t *intf, QObject *parent)
     : QObject(parent)
     , m_intf(intf)
+    , m_shuttingDown(std::make_shared<std::atomic_bool>(false))
 {
+    m_bgPool.setMaxThreadCount(2);
     QSettings *s = getSettings();
     m_subTimelineEnabled = s->value("Redesign/subTimeline", false).toBool();
     m_waveformEnabled = s->value("Redesign/waveform", true).toBool();
@@ -202,13 +215,22 @@ RedesignController::RedesignController(qt_intf_t *intf, QObject *parent)
 
 RedesignController::~RedesignController()
 {
+    m_shuttingDown->store(true);
+    {
+        QMutexLocker locker(&m_interruptMutex);
+        for (vlc_interrupt *intr : std::as_const(m_activeInterrupts))
+            vlc_interrupt_kill(intr);
+    }
+    m_bgPool.waitForDone();
+
     if (m_thumbPreparser)
     {
+        vlc_preparser_Cancel(m_thumbPreparser, nullptr);
         if (m_activeThumbReq)
         {
-            vlc_preparser_Cancel(m_thumbPreparser, m_activeThumbReq);
             vlc_preparser_req_Release(m_activeThumbReq);
             m_activeThumbReq = nullptr;
+            m_activeThumbId = 0;
         }
         vlc_preparser_Delete(m_thumbPreparser);
         m_thumbPreparser = nullptr;
@@ -217,16 +239,29 @@ RedesignController::~RedesignController()
 
 bool RedesignController::eventFilter(QObject *watched, QEvent *event)
 {
+    if (!event)
+        return false;
     if (event->type() == QEvent::KeyPress && m_shortcutOsdEnabled)
     {
         auto *ke = static_cast<QKeyEvent *>(event);
         if (!ke->isAutoRepeat() && ke->key() != Qt::Key_unknown)
         {
             QWidget *fw = QApplication::focusWidget();
-            const bool typingInWidget = qobject_cast<QLineEdit *>(fw) || qobject_cast<QTextEdit *>(fw)
-                                     || qobject_cast<QPlainTextEdit *>(fw);
+            bool typingInText = qobject_cast<QLineEdit *>(fw) || qobject_cast<QTextEdit *>(fw)
+                             || qobject_cast<QPlainTextEdit *>(fw);
+            if (!typingInText)
+            {
+                if (auto *qw = qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow()))
+                {
+                    if (QQuickItem *fi = qw->activeFocusItem())
+                    {
+                        if (fi->inherits("QQuickTextInput") || fi->inherits("QQuickTextEdit"))
+                            typingInText = true;
+                    }
+                }
+            }
             MainCtx *mi = MainCtx::getInstance();
-            if (!typingInWidget && mi && !QApplication::activeModalWidget())
+            if (!typingInText && mi && !QApplication::activeModalWidget())
             {
                 static QElapsedTimer s_dedupTimer;
                 static int s_lastKey = 0;
@@ -248,7 +283,8 @@ bool RedesignController::eventFilter(QObject *watched, QEvent *event)
                     if (mi->isPlayerView())
                     {
                         mi->setRightDrawerTab(1);
-                        mi->getPlayqueuePanel()->setVisible(true);
+                        if (SidePanelCtx *pq = mi->getPlayqueuePanel())
+                            pq->setVisible(true);
                     }
                 }
                 if (THEMIM && THEMIM->hasInput() && mi->isPlayerView())
@@ -854,20 +890,23 @@ void RedesignController::dispatchSeekThumbnail()
 
     if (m_activeThumbReq)
     {
-        vlc_preparser_Cancel(m_thumbPreparser, m_activeThumbReq);
-        vlc_preparser_req_Release(m_activeThumbReq);
+        vlc_preparser_req *oldReq = m_activeThumbReq;
         m_activeThumbReq = nullptr;
+        m_activeThumbId = 0;
+        vlc_preparser_Cancel(m_thumbPreparser, oldReq);
+        vlc_preparser_req_Release(oldReq);
     }
 
     const QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-    const QString outPath = tempDir + QStringLiteral("/vlc_seek_thumb_%1.png").arg(++m_seekThumbSeq % 2);
+    const int seq = ++m_seekThumbSeq;
+    const QString outPath = tempDir + QStringLiteral("/vlc_seek_thumb_%1.png").arg(seq % 4);
     const QByteArray outPathUtf8 = QDir::toNativeSeparators(outPath).toUtf8();
 
     vlc_thumbnailer_arg arg{};
     arg.seek.type = vlc_thumbnailer_arg::seek::VLC_THUMBNAILER_SEEK_POS;
     arg.seek.pos = m_pendingThumbPos;
     arg.seek.speed = vlc_thumbnailer_arg::seek::VLC_THUMBNAILER_SEEK_FAST;
-    arg.hw_dec = true;
+    arg.hw_dec = false;
 
     vlc_thumbnailer_output output{};
     output.format = VLC_THUMBNAILER_FORMAT_PNG;
@@ -881,35 +920,61 @@ void RedesignController::dispatchSeekThumbnail()
         &RedesignController::onThumbnailCompleted
     };
 
-    m_seekThumbPos = m_pendingThumbPos;
-    m_activeThumbReq = vlc_preparser_req_NewThumbnailToFiles(
-        m_thumbPreparser, item, &arg, &output, 1, &cbs, this);
-    if (m_activeThumbReq)
+    const quint64 reqId = ++m_nextThumbId;
+    const QString thumbUrl = QUrl::fromLocalFile(outPath).toString() + QStringLiteral("?v=%1").arg(seq);
+    const double thumbPos = m_pendingThumbPos;
+    auto *ctx = new ThumbReqCtx{ QPointer<RedesignController>(this), reqId, thumbUrl, thumbPos };
+
+    vlc_preparser_req *req = vlc_preparser_req_NewThumbnailToFiles(
+        m_thumbPreparser, item, &arg, &output, 1, &cbs, ctx);
+    if (!req)
     {
-        m_seekThumbUrl = QUrl::fromLocalFile(outPath).toString() + QStringLiteral("?v=%1").arg(m_seekThumbSeq);
-        if (vlc_preparser_Submit(m_thumbPreparser, m_activeThumbReq) != VLC_SUCCESS)
+        delete ctx;
+        return;
+    }
+
+    m_activeThumbReq = req;
+    m_activeThumbId = reqId;
+    if (vlc_preparser_Submit(m_thumbPreparser, req) != VLC_SUCCESS)
+    {
+        if (m_activeThumbReq == req && m_activeThumbId == reqId)
         {
-            vlc_preparser_req_Release(m_activeThumbReq);
             m_activeThumbReq = nullptr;
+            m_activeThumbId = 0;
         }
+        vlc_preparser_req_Release(req);
+        delete ctx;
     }
 }
 
 void RedesignController::onThumbnailCompleted(vlc_preparser_req *req, int status,
                                               const bool *resultArray, size_t resultCount, void *data)
 {
-    auto *self = static_cast<RedesignController *>(data);
-    if (!self)
+    std::unique_ptr<ThumbReqCtx> ctx(static_cast<ThumbReqCtx *>(data));
+    if (!ctx)
         return;
     const bool ok = (status == VLC_SUCCESS && resultArray && resultCount > 0 && resultArray[0]);
-    QMetaObject::invokeMethod(self, [self, req, ok]() {
-        if (self->m_activeThumbReq == req)
+    const QPointer<RedesignController> owner = ctx->owner;
+    const quint64 reqId = ctx->id;
+    const QString url = ctx->url;
+    const double pos = ctx->pos;
+    if (!owner)
+        return;
+    QMetaObject::invokeMethod(owner.data(), [owner, req, reqId, ok, url, pos]() {
+        if (!owner)
+            return;
+        if (owner->m_activeThumbReq == req && owner->m_activeThumbId == reqId)
         {
-            vlc_preparser_req_Release(self->m_activeThumbReq);
-            self->m_activeThumbReq = nullptr;
+            vlc_preparser_req_Release(owner->m_activeThumbReq);
+            owner->m_activeThumbReq = nullptr;
+            owner->m_activeThumbId = 0;
         }
-        if (ok)
-            emit self->seekThumbnailReady(self->m_seekThumbUrl, self->m_seekThumbPos);
+        if (ok && !owner->m_shuttingDown->load())
+        {
+            owner->m_seekThumbUrl = url;
+            owner->m_seekThumbPos = pos;
+            emit owner->seekThumbnailReady(url, pos);
+        }
     }, Qt::QueuedConnection);
 }
 
@@ -971,13 +1036,42 @@ QVariantList RedesignController::getSubtitleCuesForMedia(const QString &mediaMrl
 
 QVariantList RedesignController::getWaveformBars(const QString &mediaMrl, int barCount)
 {
-    QVariantList bars;
     barCount = qBound(24, barCount, 240);
+    if (mediaMrl.isEmpty())
+        return {};
+
+    const QString cacheKey = mediaMrl + QLatin1Char('|') + QString::number(barCount);
+    auto it = m_waveformCache.constFind(cacheKey);
+    if (it != m_waveformCache.constEnd())
+        return it.value();
+
     const QUrl url(mediaMrl);
-    if (url.isLocalFile())
+    if (!url.isLocalFile())
     {
-        QFile file(url.toLocalFile());
-        if (file.open(QIODevice::ReadOnly))
+        // Smooth fallback envelope for non-local stream URIs
+        QVariantList bars;
+        bars.reserve(barCount);
+        for (int i = 0; i < barCount; ++i)
+        {
+            const double v = 0.25 + 0.65 * std::abs(std::sin(i * 0.37) * std::cos(i * 0.19));
+            bars.append(v);
+        }
+        m_waveformCache.insert(cacheKey, bars);
+        return bars;
+    }
+
+    if (m_waveformInFlight.contains(cacheKey))
+        return {};
+
+    m_waveformInFlight.insert(cacheKey);
+    const QString localPath = url.toLocalFile();
+    const QPointer<RedesignController> owner(this);
+    const std::shared_ptr<std::atomic_bool> shuttingDown = m_shuttingDown;
+
+    m_bgPool.start([owner, shuttingDown, mediaMrl, localPath, cacheKey, barCount]() {
+        QVariantList bars;
+        QFile file(localPath);
+        if (!shuttingDown->load() && file.open(QIODevice::ReadOnly))
         {
             const qint64 sz = file.size();
             const qint64 skip = qMin<qint64>(sz / 20, 4096);
@@ -990,6 +1084,8 @@ QVariantList RedesignController::getWaveformBars(const QString &mediaMrl, int ba
             double maxVal = 0.001;
             for (int i = 0; i < barCount; ++i)
             {
+                if (shuttingDown->load())
+                    return;
                 file.seek(skip + i * step);
                 const qint64 got = file.read(buf.data(), sampleBytes);
                 double acc = 0.0;
@@ -1004,21 +1100,32 @@ QVariantList RedesignController::getWaveformBars(const QString &mediaMrl, int ba
                 if (acc > maxVal)
                     maxVal = acc;
             }
+            bars.reserve(barCount);
             for (int i = 0; i < barCount; ++i)
             {
                 const double norm = qBound(0.14, 0.14 + 0.86 * (raw[i] / maxVal), 1.0);
                 bars.append(norm);
             }
-            return bars;
         }
-    }
-    // Smooth fallback envelope for non-local stream URIs
-    for (int i = 0; i < barCount; ++i)
-    {
-        const double v = 0.25 + 0.65 * std::abs(std::sin(i * 0.37) * std::cos(i * 0.19));
-        bars.append(v);
-    }
-    return bars;
+        if (bars.isEmpty())
+        {
+            bars.reserve(barCount);
+            for (int i = 0; i < barCount; ++i)
+                bars.append(0.25 + 0.65 * std::abs(std::sin(i * 0.37) * std::cos(i * 0.19)));
+        }
+        if (!owner || shuttingDown->load())
+            return;
+        QMetaObject::invokeMethod(owner.data(), [owner, mediaMrl, cacheKey, bars]() {
+            if (!owner || owner->m_shuttingDown->load())
+                return;
+            owner->m_waveformInFlight.remove(cacheKey);
+            if (owner->m_waveformCache.size() > 64)
+                owner->m_waveformCache.clear();
+            owner->m_waveformCache.insert(cacheKey, bars);
+            emit owner->waveformReady(mediaMrl, bars);
+        }, Qt::QueuedConnection);
+    });
+    return {};
 }
 
 void RedesignController::markSubtitleTimingModified(bool modified)
@@ -1203,14 +1310,22 @@ QVariantList RedesignController::listLocalFolderItems(const QString &folderPath,
     return items;
 }
 
-QString RedesignController::downloadToTempFile(const QString &url, bool gunzip) const
+QString RedesignController::downloadToTempFile(vlc_object_t *obj, const QString &url, bool gunzip,
+                                                vlc_interrupt *interrupt,
+                                                const std::shared_ptr<std::atomic_bool> &shuttingDown)
 {
-    if (!m_intf || url.isEmpty())
+    if (!obj || url.isEmpty() || (shuttingDown && shuttingDown->load()))
         return {};
+
+    vlc_interrupt *prev = interrupt ? vlc_interrupt_set(interrupt) : nullptr;
     const QByteArray urlUtf8 = url.toUtf8();
-    stream_t *s = vlc_stream_NewURL(VLC_OBJECT(m_intf), urlUtf8.constData());
+    stream_t *s = vlc_stream_NewURL(obj, urlUtf8.constData());
     if (!s)
+    {
+        if (interrupt)
+            vlc_interrupt_set(prev);
         return {};
+    }
 
     stream_t *src = s;
     stream_t *inflated = gunzip ? vlc_stream_FilterNew(s, "inflate") : nullptr;
@@ -1221,6 +1336,8 @@ QString RedesignController::downloadToTempFile(const QString &url, bool gunzip) 
     char buf[8192];
     for (;;)
     {
+        if (shuttingDown && shuttingDown->load())
+            break;
         const ssize_t n = vlc_stream_Read(src, buf, sizeof(buf));
         if (n <= 0)
             break;
@@ -1229,8 +1346,10 @@ QString RedesignController::downloadToTempFile(const QString &url, bool gunzip) 
             break;
     }
     vlc_stream_Delete(src);
+    if (interrupt)
+        vlc_interrupt_set(prev);
 
-    if (payload.isEmpty())
+    if (payload.isEmpty() || (shuttingDown && shuttingDown->load()))
         return {};
 
     const QString outPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
@@ -1250,39 +1369,63 @@ void RedesignController::searchOpenSubtitles(const QString &query, const QString
         emit openSubtitlesResults({}, qtr("Enter a title or episode query to search."));
         return;
     }
+    if (!m_intf || m_shuttingDown->load())
+        return;
 
     const QString cleanQuery = QString::fromUtf8(QUrl::toPercentEncoding(query.trimmed()));
     const QString cleanLang = langCode.isEmpty() ? QStringLiteral("eng") : langCode.toLower();
     const QString apiUrl = QStringLiteral("https://rest.opensubtitles.org/search/query-%1/sublanguageid-%2")
                                .arg(cleanQuery, cleanLang);
 
-    QThreadPool::globalInstance()->start([this, apiUrl]() {
+    const QPointer<RedesignController> owner(this);
+    const std::shared_ptr<std::atomic_bool> shuttingDown = m_shuttingDown;
+    vlc_object_t *intfObj = VLC_OBJECT(m_intf);
+
+    m_bgPool.start([owner, shuttingDown, intfObj, apiUrl]() {
+        if (shuttingDown->load())
+            return;
+
         QVariantList results;
         QString error;
 
-        if (m_intf)
+        vlc_interrupt *intr = vlc_interrupt_create();
+        if (owner && intr)
         {
-            const QByteArray urlUtf8 = apiUrl.toUtf8();
-            stream_t *s = vlc_stream_NewURL(VLC_OBJECT(m_intf), urlUtf8.constData());
-            if (!s)
+            QMutexLocker locker(&owner->m_interruptMutex);
+            if (shuttingDown->load())
             {
-                error = qtr("Could not reach OpenSubtitles. Check internet connection or select from computer.");
+                vlc_interrupt_destroy(intr);
+                return;
             }
-            else
-            {
-                QByteArray jsonBytes;
-                char buf[8192];
-                for (;;)
-                {
-                    const ssize_t n = vlc_stream_Read(s, buf, sizeof(buf));
-                    if (n <= 0)
-                        break;
-                    jsonBytes.append(buf, static_cast<int>(n));
-                    if (jsonBytes.size() > 4 * 1024 * 1024)
-                        break;
-                }
-                vlc_stream_Delete(s);
+            owner->m_activeInterrupts.insert(intr);
+        }
 
+        vlc_interrupt *prev = intr ? vlc_interrupt_set(intr) : nullptr;
+        const QByteArray urlUtf8 = apiUrl.toUtf8();
+        stream_t *s = vlc_stream_NewURL(intfObj, urlUtf8.constData());
+        if (!s)
+        {
+            error = qtr("Could not reach OpenSubtitles. Check internet connection or select from computer.");
+        }
+        else
+        {
+            QByteArray jsonBytes;
+            char buf[8192];
+            for (;;)
+            {
+                if (shuttingDown->load())
+                    break;
+                const ssize_t n = vlc_stream_Read(s, buf, sizeof(buf));
+                if (n <= 0)
+                    break;
+                jsonBytes.append(buf, static_cast<int>(n));
+                if (jsonBytes.size() > 4 * 1024 * 1024)
+                    break;
+            }
+            vlc_stream_Delete(s);
+
+            if (!shuttingDown->load())
+            {
                 const QJsonDocument doc = QJsonDocument::fromJson(jsonBytes);
                 if (doc.isArray())
                 {
@@ -1304,16 +1447,29 @@ void RedesignController::searchOpenSubtitles(const QString &query, const QString
                 }
             }
         }
+        if (intr)
+        {
+            vlc_interrupt_set(prev);
+            if (owner)
+            {
+                QMutexLocker locker(&owner->m_interruptMutex);
+                owner->m_activeInterrupts.remove(intr);
+            }
+            vlc_interrupt_destroy(intr);
+        }
 
-        QMetaObject::invokeMethod(this, [this, results, error]() {
-            emit openSubtitlesResults(results, error);
+        if (!owner || shuttingDown->load())
+            return;
+        QMetaObject::invokeMethod(owner.data(), [owner, results, error]() {
+            if (owner && !owner->m_shuttingDown->load())
+                emit owner->openSubtitlesResults(results, error);
         }, Qt::QueuedConnection);
     });
 }
 
 void RedesignController::attachSubtitleToMedia(const QString &mediaMrl, const QString &subPathOrUrl)
 {
-    if (subPathOrUrl.isEmpty())
+    if (subPathOrUrl.isEmpty() || m_shuttingDown->load())
         return;
 
     QString targetUri = subPathOrUrl;
@@ -1327,9 +1483,59 @@ void RedesignController::attachSubtitleToMedia(const QString &mediaMrl, const QS
     {
         if (targetUri.startsWith(QLatin1String("http"), Qt::CaseInsensitive) && targetUri.endsWith(QLatin1String(".gz")))
         {
-            const QString downloaded = downloadToTempFile(targetUri, true);
-            if (!downloaded.isEmpty())
-                targetUri = QUrl::fromLocalFile(downloaded).toString();
+            if (!m_intf)
+                return;
+            const QPointer<RedesignController> owner(this);
+            const std::shared_ptr<std::atomic_bool> shuttingDown = m_shuttingDown;
+            vlc_object_t *intfObj = VLC_OBJECT(m_intf);
+            m_bgPool.start([owner, shuttingDown, intfObj, mediaMrl, targetUri]() {
+                if (shuttingDown->load())
+                    return;
+                vlc_interrupt *intr = vlc_interrupt_create();
+                if (owner && intr)
+                {
+                    QMutexLocker locker(&owner->m_interruptMutex);
+                    if (shuttingDown->load())
+                    {
+                        vlc_interrupt_destroy(intr);
+                        return;
+                    }
+                    owner->m_activeInterrupts.insert(intr);
+                }
+                const QString downloaded = downloadToTempFile(intfObj, targetUri, true, intr, shuttingDown);
+                if (intr)
+                {
+                    if (owner)
+                    {
+                        QMutexLocker locker(&owner->m_interruptMutex);
+                        owner->m_activeInterrupts.remove(intr);
+                    }
+                    vlc_interrupt_destroy(intr);
+                }
+                if (!owner || shuttingDown->load())
+                    return;
+                const QString finalUri = downloaded.isEmpty() ? targetUri : QUrl::fromLocalFile(downloaded).toString();
+                QMetaObject::invokeMethod(owner.data(), [owner, mediaMrl, finalUri]() {
+                    if (!owner || owner->m_shuttingDown->load() || !owner->m_intf || !THEMIM || !THEMIM->hasInput())
+                        return;
+                    if (!mediaMrl.isEmpty())
+                    {
+                        if (input_item_t *cur = THEMIM->getInput())
+                        {
+                            if (char *uri = input_item_GetURI(cur))
+                            {
+                                const QString curMrl = QString::fromUtf8(uri);
+                                free(uri);
+                                if (curMrl != mediaMrl)
+                                    return;
+                            }
+                        }
+                    }
+                    THEMIM->AddAssociatedMedia(SPU_ES, finalUri, true, true, false);
+                    emit owner->presetsChanged();
+                }, Qt::QueuedConnection);
+            });
+            return;
         }
         THEMIM->AddAssociatedMedia(SPU_ES, targetUri, true, true, false);
     }

@@ -38,7 +38,7 @@ T.Popup {
     width: Math.min(parent ? parent.width * 0.86 : 900, VLCStyle.dp(880, VLCStyle.scale))
     height: Math.min(parent ? parent.height * 0.86 : 620, VLCStyle.dp(600, VLCStyle.scale))
     anchors.centerIn: parent
-    padding: 0
+    padding: VLCStyle.dp(20, VLCStyle.scale)
 
     property int targetScope: 0 // 0=This File, 1=This Folder, 2=This Playlist
     property int sourceMode: 0  // 0=From Computer, 1=OpenSubtitles, 2=From Link...
@@ -56,7 +56,7 @@ T.Popup {
 
     Shortcut {
         sequence: "Escape"
-        context: Qt.ApplicationShortcut
+        context: Qt.WindowShortcut
         enabled: root.visible
         onActivated: root.close()
     }
@@ -115,8 +115,6 @@ T.Popup {
     }
 
     contentItem: ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: VLCStyle.dp(20, VLCStyle.scale)
         spacing: VLCStyle.dp(14, VLCStyle.scale)
 
         // Title Header

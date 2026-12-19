@@ -113,6 +113,9 @@ T.Popup {
         Layout.fillWidth: true
         implicitHeight: VLCStyle.dp(30, VLCStyle.scale)
         hoverEnabled: true
+        padding: 0
+        leftPadding: VLCStyle.dp(6, VLCStyle.scale)
+        rightPadding: VLCStyle.dp(6, VLCStyle.scale)
 
         background: Rectangle {
             radius: VLCStyle.button_radius
@@ -120,9 +123,6 @@ T.Popup {
         }
 
         contentItem: RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: VLCStyle.dp(6, VLCStyle.scale)
-            anchors.rightMargin: VLCStyle.dp(6, VLCStyle.scale)
             spacing: VLCStyle.dp(8, VLCStyle.scale)
 
             T.Label {

@@ -36,7 +36,7 @@ T.Popup {
     width: Math.min(parent ? parent.width * 0.86 : 860, VLCStyle.dp(860, VLCStyle.scale))
     height: Math.min(parent ? parent.height * 0.86 : 620, VLCStyle.dp(620, VLCStyle.scale))
     anchors.centerIn: parent
-    padding: 0
+    padding: VLCStyle.dp(20, VLCStyle.scale)
 
     property string searchQuery: ""
     property string fieldFilter: "all"
@@ -51,7 +51,7 @@ T.Popup {
 
     Shortcut {
         sequence: "Escape"
-        context: Qt.ApplicationShortcut
+        context: Qt.WindowShortcut
         enabled: root.visible && root.capturingRow === ""
         onActivated: root.close()
     }
@@ -103,8 +103,6 @@ T.Popup {
     }
 
     contentItem: ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: VLCStyle.dp(20, VLCStyle.scale)
         spacing: VLCStyle.dp(12, VLCStyle.scale)
 
         // Title Row

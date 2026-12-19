@@ -102,6 +102,7 @@ T.Pane {
     }
 
     component CompactSliderRow : ColumnLayout {
+        id: sliderRow
         property string label: ""
         property real fromVal: 0
         property real toVal: 100
@@ -117,12 +118,12 @@ T.Pane {
             Layout.fillWidth: true
             T.Label {
                 Layout.fillWidth: true
-                text: parent.parent.label
+                text: sliderRow.label
                 color: theme.fg.primary
                 font.pixelSize: VLCStyle.fontSize_small
             }
             T.Label {
-                text: Number(slider.value).toFixed(parent.parent.stepVal < 1 ? 2 : 0) + parent.parent.suffix
+                text: Number(slider.value).toFixed(sliderRow.stepVal < 1 ? 2 : 0) + sliderRow.suffix
                 color: theme.fg.secondary
                 font.pixelSize: VLCStyle.fontSize_small
             }
@@ -131,11 +132,11 @@ T.Pane {
         Controls.Slider {
             id: slider
             Layout.fillWidth: true
-            from: parent.fromVal
-            to: parent.toVal
-            stepSize: parent.stepVal
-            value: parent.currentVal
-            onMoved: parent.valueEdited(value)
+            from: sliderRow.fromVal
+            to: sliderRow.toVal
+            stepSize: sliderRow.stepVal
+            value: sliderRow.currentVal
+            onMoved: sliderRow.valueEdited(value)
         }
     }
 
@@ -343,16 +344,16 @@ T.Pane {
                                     Layout.fillWidth: true
                                     implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
                                     padding: 0
-                                    readonly property bool active: Redesign.sleepMinutesRemaining === modelData.mins && (modelData.mins > 0 || Redesign.sleepMinutesRemaining === 0)
+                                    readonly property bool active: Redesign.sleepMinutesRemaining === modelData.mins
                                     background: Rectangle {
                                         radius: VLCStyle.button_radius
-                                        color: (Redesign.sleepMinutesRemaining > 0 && modelData.mins === Redesign.sleepMinutesRemaining)
+                                        color: parent.active
                                                ? theme.accent
                                                : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.06))
                                     }
                                     contentItem: T.Label {
                                         text: modelData.label
-                                        color: (Redesign.sleepMinutesRemaining > 0 && modelData.mins === Redesign.sleepMinutesRemaining) ? "#FFFFFF" : theme.fg.primary
+                                        color: parent.active ? "#FFFFFF" : theme.fg.primary
                                         font.pixelSize: VLCStyle.fontSize_small
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
@@ -469,9 +470,9 @@ T.Pane {
                             spacing: VLCStyle.dp(4, VLCStyle.scale)
                             Repeater {
                                 model: [
-                                    { label: qsTr("No Flip"), mode: "none" },
-                                    { label: qsTr("Flip H"), mode: "horizontal" },
-                                    { label: qsTr("Flip V"), mode: "vertical" }
+                                    { label: qsTr("No Flip"), mode: 0 },
+                                    { label: qsTr("Flip H"), mode: 1 },
+                                    { label: qsTr("Flip V"), mode: 2 }
                                 ]
                                 T.Button {
                                     required property var modelData
@@ -838,7 +839,7 @@ T.Pane {
                         }
 
                         CompactSliderRow {
-                            label: root.subRelativeSize ? qsTr("Relative Size") : qsTr("Pixel Size")
+                            label: root.subRelativeSize ? qsTr("Relative Divisor (smaller = larger)") : qsTr("Pixel Size")
                             fromVal: root.subRelativeSize ? 8 : 14
                             toVal: root.subRelativeSize ? 28 : 96
                             stepVal: 1

@@ -780,7 +780,6 @@ void MainCtx::triggerShortcutOsd(const QString& action, const QString& key)
 
 void MainCtx::completeFirstrun()
 {
-    config_PutInt("metadata-network-access", 1);
     config_PutInt("qt-privacy-ask", 0);
     config_PutInt("qt-menubar", 0);
     config_PutInt("qt-titlebar", 0);
@@ -1049,6 +1048,22 @@ bool MainCtx::pasteFromClipboard()
                 THEMPL->append(i.trimmed().toString(), false);
         }
 
+        return true;
+    }
+    else if (urlList.count() == 1 && urlList.first().isLocalFile())
+    {
+        const QUrl fileUrl = urlList.first();
+        const QString lowerPath = fileUrl.toLocalFile().toLower();
+        const bool isSub = lowerPath.endsWith(QLatin1String(".srt"))
+                        || lowerPath.endsWith(QLatin1String(".ass"))
+                        || lowerPath.endsWith(QLatin1String(".ssa"))
+                        || lowerPath.endsWith(QLatin1String(".sub"))
+                        || lowerPath.endsWith(QLatin1String(".vtt"))
+                        || lowerPath.endsWith(QLatin1String(".idx"));
+        if (isSub && THEMIM && THEMIM->hasInput())
+            THEMIM->AddAssociatedMedia(SPU_ES, fileUrl.toString(), true, true, false);
+        else if (THEMPL)
+            THEMPL->append(fileUrl.toString(), true);
         return true;
     }
     else if ((urlList.count() == 1) || mimeData->hasText())

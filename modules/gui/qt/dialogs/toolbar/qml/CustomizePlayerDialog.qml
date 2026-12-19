@@ -38,7 +38,7 @@ T.Popup {
     width: Math.min(parent ? parent.width * 0.90 : 940, VLCStyle.dp(940, VLCStyle.scale))
     height: Math.min(parent ? parent.height * 0.88 : 650, VLCStyle.dp(650, VLCStyle.scale))
     anchors.centerIn: parent
-    padding: 0
+    padding: VLCStyle.dp(20, VLCStyle.scale)
 
     property int targetIdentifier: PlayerControlbarModel.Videoplayer
     property int profileRev: 0
@@ -56,7 +56,7 @@ T.Popup {
 
     Shortcut {
         sequence: "Escape"
-        context: Qt.ApplicationShortcut
+        context: Qt.WindowShortcut
         enabled: root.visible
         onActivated: root.close()
     }
@@ -82,8 +82,6 @@ T.Popup {
     }
 
     contentItem: ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: VLCStyle.dp(20, VLCStyle.scale)
         spacing: VLCStyle.dp(14, VLCStyle.scale)
 
         // Title + Profile Selector Bar (Default, Movies, Shows, Music, Work, + New)

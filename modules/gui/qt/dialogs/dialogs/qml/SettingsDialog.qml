@@ -70,7 +70,7 @@ T.Popup {
 
     Shortcut {
         sequence: "Escape"
-        context: Qt.ApplicationShortcut
+        context: Qt.WindowShortcut
         enabled: root.visible
         onActivated: root.close()
     }
@@ -232,7 +232,6 @@ T.Popup {
     }
 
     contentItem: RowLayout {
-        anchors.fill: parent
         spacing: 0
 
         // LEFT NAVIGATION RAIL (13 Categorized Tabs + Inline Search)

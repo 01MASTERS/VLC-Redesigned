@@ -26,7 +26,12 @@
 #include "qt.hpp"
 #include "util/singleton.hpp"
 
+#include <QHash>
+#include <QMutex>
 #include <QObject>
+#include <QPointer>
+#include <QSet>
+#include <QThreadPool>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QStringList>
@@ -34,6 +39,10 @@
 #include <QUrl>
 #include <QQmlEngine>
 
+#include <atomic>
+#include <memory>
+
+struct vlc_interrupt;
 struct vlc_preparser_t;
 struct vlc_preparser_req;
 
@@ -221,17 +230,27 @@ private:
     QString changeColonFilterString(const char *filterVar, const char *filterName, bool add) const;
     void applyColonFilterLive(const char *filterVar, const QString &value) const;
     void ensurePreparser();
-    QString downloadToTempFile(const QString &url, bool gunzip) const;
+    static QString downloadToTempFile(vlc_object_t *obj, const QString &url, bool gunzip,
+                                      vlc_interrupt *interrupt, const std::shared_ptr<std::atomic_bool> &shuttingDown);
 
     qt_intf_t *m_intf = nullptr;
     vlc_preparser_t *m_thumbPreparser = nullptr;
     vlc_preparser_req *m_activeThumbReq = nullptr;
+    quint64 m_activeThumbId = 0;
+    quint64 m_nextThumbId = 0;
     QTimer m_thumbDebounceTimer;
     double m_pendingThumbPos = -1.0;
     QString m_pendingThumbMrl;
     QString m_seekThumbUrl;
     double m_seekThumbPos = 0.0;
     int m_seekThumbSeq = 0;
+
+    QThreadPool m_bgPool;
+    std::shared_ptr<std::atomic_bool> m_shuttingDown;
+    QMutex m_interruptMutex;
+    QSet<vlc_interrupt *> m_activeInterrupts;
+    QHash<QString, QVariantList> m_waveformCache;
+    QSet<QString> m_waveformInFlight;
 
     QTimer m_sleepTimer;
     int m_sleepMinutesRemaining = 0;

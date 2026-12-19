@@ -32,6 +32,7 @@ jobs:
       - name: Determine prebuilt contrib SHA
         id: contrib
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           sha="$(./extras/ci/get-contrib-sha.sh win64)"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Using prebuilt win64 contrib SHA: $sha"

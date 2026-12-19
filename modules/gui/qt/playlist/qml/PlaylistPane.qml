@@ -502,8 +502,8 @@ T.Pane {
                 } else if (drop.hasUrls) {
                     const urlList = [];
 
-                    for (let url in drop.urls)
-                        urlList.push(drop.urls[url]);
+                    for (let i = 0; i < drop.urls.length; ++i)
+                        urlList.push(drop.urls[i]);
 
                     MainPlaylistController.insert(index, urlList, false);
 

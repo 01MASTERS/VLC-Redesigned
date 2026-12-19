@@ -298,21 +298,24 @@ void VLCMenuBar::ViewMenu(qt_intf_t *p_intf, QMenu *menu)
         if( m && m->parent() == menu ) delete m;
     }
 
-    action = menu->addAction(
+    if (SidePanelCtx *pq = mi->getPlayqueuePanel())
+    {
+        action = menu->addAction(
 #ifndef __APPLE__
-            ColorizedSvgIcon::colorizedIconForWidget( ":/menu/ic_playlist.svg", menu ),
+                ColorizedSvgIcon::colorizedIconForWidget( ":/menu/ic_playlist.svg", menu ),
 #endif
-            qtr( "Play &Queue" ));
-    action->setShortcut(QString( "Ctrl+L" ));
-    action->setCheckable( true );
-    connect( action, &QAction::triggered, mi->getPlayqueuePanel(), &SidePanelCtx::setVisible );
-    action->setChecked( mi->getPlayqueuePanel()->isVisible() );
+                qtr( "Play &Queue" ));
+        action->setShortcut(QString( "Ctrl+L" ));
+        action->setCheckable( true );
+        connect( action, &QAction::triggered, pq, &SidePanelCtx::setVisible );
+        action->setChecked( pq->isVisible() );
 
-    /* Docked Play Queue */
-    action = menu->addAction( qtr( "Docked Play Queue" ) );
-    action->setCheckable( true );
-    connect( action, &QAction::triggered, mi->getPlayqueuePanel(), &SidePanelCtx::setDocked );
-    action->setChecked( mi->getPlayqueuePanel()->isDocked() );
+        /* Docked Play Queue */
+        action = menu->addAction( qtr( "Docked Play Queue" ) );
+        action->setCheckable( true );
+        connect( action, &QAction::triggered, pq, &SidePanelCtx::setDocked );
+        action->setChecked( pq->isDocked() );
+    }
 
     menu->addSeparator();
 
@@ -826,12 +829,13 @@ QMenu* VLCMenuBar::PopupMenu( qt_intf_t *p_intf, bool show )
 
     QMenu *plSubmenu = new QMenu( qtr( "Play&list" ), menu );
     plSubmenu->setIcon( ColorizedSvgIcon::colorizedIconForWidget( ":/menu/ic_playlist.svg", menu ) );
-    if( p_intf && p_intf->p_mi )
+    if( p_intf && p_intf->p_mi && p_intf->p_mi->getPlayqueuePanel() )
     {
+        SidePanelCtx *pq = p_intf->p_mi->getPlayqueuePanel();
         QAction *qAct = plSubmenu->addAction( qtr( "Show Play Queue" ) );
         qAct->setCheckable( true );
-        qAct->setChecked( p_intf->p_mi->getPlayqueuePanel()->isVisible() );
-        connect( qAct, &QAction::triggered, p_intf->p_mi->getPlayqueuePanel(), &SidePanelCtx::setVisible );
+        qAct->setChecked( pq->isVisible() );
+        connect( qAct, &QAction::triggered, pq, &SidePanelCtx::setVisible );
     }
     addDPStaticEntry( plSubmenu, qtr( "&Save Playlist to File..." ), ":/menu/download.svg", &DialogsProvider::savePlayingToPlaylist, "Ctrl+Y" );
     QAction *clrAct = plSubmenu->addAction( qtr( "Clear Queue" ), THEMPL, &PlaylistController::clear );

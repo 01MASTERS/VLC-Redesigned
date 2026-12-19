@@ -37,7 +37,7 @@ T.Popup {
     width: Math.min(parent ? parent.width * 0.72 : 520, VLCStyle.dp(480, VLCStyle.scale))
     height: Math.min(parent ? parent.height * 0.76 : 360, VLCStyle.dp(320, VLCStyle.scale))
     anchors.centerIn: parent
-    padding: 0
+    padding: VLCStyle.dp(20, VLCStyle.scale)
 
     readonly property ColorContext colorContext: ColorContext {
         id: theme
@@ -46,7 +46,7 @@ T.Popup {
 
     Shortcut {
         sequence: "Escape"
-        context: Qt.ApplicationShortcut
+        context: Qt.WindowShortcut
         enabled: root.visible
         onActivated: root.close()
     }
@@ -76,8 +76,6 @@ T.Popup {
     }
 
     contentItem: ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: VLCStyle.dp(20, VLCStyle.scale)
         spacing: VLCStyle.dp(12, VLCStyle.scale)
 
         RowLayout {

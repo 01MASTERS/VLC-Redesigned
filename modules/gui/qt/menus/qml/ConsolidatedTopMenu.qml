@@ -97,6 +97,9 @@ T.Popup {
         Layout.fillWidth: true
         implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
         hoverEnabled: true
+        padding: 0
+        leftPadding: VLCStyle.dp(8, VLCStyle.scale)
+        rightPadding: VLCStyle.dp(8, VLCStyle.scale)
 
         background: Rectangle {
             radius: VLCStyle.button_radius
@@ -107,9 +110,6 @@ T.Popup {
 
         contentItem: RowLayout {
             spacing: VLCStyle.dp(10, VLCStyle.scale)
-            anchors.fill: parent
-            anchors.leftMargin: VLCStyle.dp(8, VLCStyle.scale)
-            anchors.rightMargin: VLCStyle.dp(8, VLCStyle.scale)
 
             Image {
                 visible: rowBtn.iconPath !== ""
@@ -375,7 +375,7 @@ T.Popup {
             MenuEntryRow {
                 text: qsTr("Open Extensions & Addons...")
                 iconPath: "qrc:///twotone/plugins.svg"
-                onClicked: { root.close(); Redesign.openSettings(12) }
+                onClicked: { root.close(); Redesign.openSettings(11) }
             }
         }
     }

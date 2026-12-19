@@ -98,9 +98,9 @@ Widgets.PageLoader {
                 function onStreamPlaylistsChanged() { streamsPage.streamsRev += 1 }
             }
 
+            padding: VLCStyle.margin_large
+
             contentItem: ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: VLCStyle.margin_large
                 spacing: VLCStyle.dp(14, VLCStyle.scale)
 
                 RowLayout {

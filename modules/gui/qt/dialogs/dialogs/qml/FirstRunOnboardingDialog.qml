@@ -36,7 +36,7 @@ T.Popup {
     width: Math.min(parent ? parent.width * 0.86 : 740, VLCStyle.dp(740, VLCStyle.scale))
     height: Math.min(parent ? parent.height * 0.88 : 560, VLCStyle.dp(560, VLCStyle.scale))
     anchors.centerIn: parent
-    padding: 0
+    padding: VLCStyle.dp(24, VLCStyle.scale)
 
     property int step: 0 // 0=Media & Privacy, 1=Theme & Accent, 2=Shortcuts & Finish
     property string chosenVideoDir: Redesign.defaultVideosFolder()
@@ -57,8 +57,6 @@ T.Popup {
     }
 
     contentItem: ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: VLCStyle.dp(24, VLCStyle.scale)
         spacing: VLCStyle.dp(16, VLCStyle.scale)
 
         // Header with Cone & Step Indicator

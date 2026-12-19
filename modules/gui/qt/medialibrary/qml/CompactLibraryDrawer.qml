@@ -374,7 +374,19 @@ FocusScope {
                         }
                     }
 
-                    Item { id: dragProxy; width: 1; height: 1 }
+                    Item {
+                        id: dragProxy
+                        width: 1; height: 1
+                        Connections {
+                            target: rowMouse.drag
+                            function onActiveChanged() {
+                                if (!rowMouse.drag.active) {
+                                    dragProxy.x = 0
+                                    dragProxy.y = 0
+                                }
+                            }
+                        }
+                    }
 
                     RowLayout {
                         anchors.fill: parent

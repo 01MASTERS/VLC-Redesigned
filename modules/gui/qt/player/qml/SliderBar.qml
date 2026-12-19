@@ -149,6 +149,11 @@ T.ProgressBar {
         target: Redesign
         function onUiPrefsChanged() { Qt.callLater(control.refreshRedesignOverlays) }
         function onPresetsChanged() { Qt.callLater(control.refreshRedesignOverlays) }
+        function onWaveformReady(mediaMrl, bars) {
+            const curMrl = Player.url ? Player.url.toString() : ""
+            if (!Player.hasVideoOutput && Redesign.waveformEnabled && mediaMrl === curMrl)
+                control.waveformBars = bars
+        }
     }
 
     Widgets.PointingToolTipAttached.visible: !previewCard.visible && (hoverHandler.hovered || control.visualFocus || dragHandler.active)
@@ -441,7 +446,7 @@ T.ProgressBar {
                             width: Math.max(2, parent.width - 1)
                             height: Math.max(VLCStyle.dp(3, VLCStyle.scale), Number(modelData) * waveformLayer.height * 1.45)
                             radius: width / 2
-                            color: ((index + 0.5) / Math.max(1, waveformLayer.children[0].count) <= control.visualPosition)
+                            color: ((index + 0.5) / Math.max(1, control.waveformBars.length) <= control.visualPosition)
                                    ? theme.accent
                                    : control.backgroundColor
                         }

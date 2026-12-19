@@ -979,7 +979,7 @@ FocusScope {
         enabled: !MainCtx.hideUI
 
         focus: true
-        title: Player.title
+        title: Player.title || Player.name
 
         pinControls: MainCtx.pinVideoControls
 

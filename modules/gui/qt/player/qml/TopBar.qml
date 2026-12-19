@@ -64,6 +64,7 @@ FocusScope{
     property bool _showCenterText: (showToolbar === false)
 
     readonly property int _sideMargin: VLCStyle.margin_small + sideMargin
+    property bool _inLayout: false
 
     // Aliases
 
@@ -131,69 +132,72 @@ FocusScope{
     //FIXME: if CSD will be weirdly placed if application safe-area are used,
     //nota that if you need a safe area (kiosk mode), you probably don't need CSD
     function _layout() {
-        let offset = topMargin
+        if (_inLayout)
+            return
+        _inLayout = true
+        try {
+            let offset = topMargin
 
-        if (_showCenterText && !showToolbar) {
-            // Single clean header row with Left tools, Centered Title, and CSD Window Buttons
-            const lineHeight = Math.max(logoOrResume.implicitHeight, playlistGroup.implicitHeight, VLCStyle.dp(36, VLCStyle.scale))
+            if (_showCenterText && !showToolbar) {
+                // Single clean header row with Left tools, Centered Title, and CSD Window Buttons
+                const lineHeight = Math.max(logoOrResume.implicitHeight, playlistGroup.implicitHeight, VLCStyle.dp(36, VLCStyle.scale))
 
-            centerTitleText.y = 0
-            centerTitleText.height = lineHeight
+                centerTitleText.y = 0
+                centerTitleText.height = lineHeight
 
-            csdDecorations.height = lineHeight
+                csdDecorations.height = lineHeight
 
-            logoOrResume.height = lineHeight
-            logoOrResume.anchors.topMargin = 0
+                logoOrResume.height = lineHeight
+                logoOrResume.anchors.topMargin = 0
 
-            playlistGroup.height = lineHeight
-            playlistGroup.anchors.topMargin = 0
-            playlistGroup.extraRightMargin = Qt.binding(function() { return showCSD ? (width - csdDecorations.x) : 0 })
+                playlistGroup.height = lineHeight
+                playlistGroup.anchors.topMargin = 0
 
-            implicitHeight = lineHeight
-            offset += lineHeight
-        } else {
-            playlistGroup.extraRightMargin = 0
+                offset += lineHeight
+            } else {
+                let left = undefined
+                let right = undefined
+                let logoPlaced = false
 
-            let left = undefined
-            let right = undefined
-            let logoPlaced = false
-
-            if (showToolbar) {
-                left = menubar
-            }
-
-            if (showCSD) {
-                right = csdDecorations
-                if (!left) {
-                    left = logoOrResume
-                    logoPlaced = true
+                if (showToolbar) {
+                    left = menubar
                 }
-            }
-
-            if (!!left || !!right) {
-                offset += _layoutLine(left, right, offset)
 
                 if (showCSD) {
-                    tapNDrag.height = offset
+                    right = csdDecorations
+                    if (!left) {
+                        left = logoOrResume
+                        logoPlaced = true
+                    }
                 }
+
+                if (!!left || !!right) {
+                    offset += _layoutLine(left, right, offset)
+
+                    if (showCSD) {
+                        tapNDrag.height = offset
+                    }
+                }
+
+                if (!logoPlaced) {
+                    left = logoOrResume
+                } else {
+                    left = undefined
+                }
+
+                if (_showTopBar)
+                    right = playlistGroup
+                else
+                    right = undefined
+
+                offset += _layoutLine(left, right, offset)
             }
 
-            if (!logoPlaced) {
-                left = logoOrResume
-            } else {
-                left = undefined
-            }
-
-            if (_showTopBar)
-                right = playlistGroup
-            else
-                right = undefined
-
-            offset += _layoutLine(left, right, offset)
+            implicitHeight = offset
+            reservedHeight = offset
+        } finally {
+            _inLayout = false
         }
-
-        implicitHeight = offset
-        reservedHeight = offset
     }
 
     // Children
@@ -460,6 +464,7 @@ FocusScope{
 
         enabled: visible
 
+        x: _alignHCenter ? Math.round((root.width - width) / 2) : _leftLimit
         width: Math.min(centerTitleText._availableWidth, centerTitleText.implicitWidth)
 
         leftPadding: VLCStyle.margin_small
@@ -471,19 +476,6 @@ FocusScope{
         font.weight: Font.DemiBold
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
-
-        on_AlignHCenterChanged: _layout()
-        Component.onCompleted: _layout()
-
-        function _layout() {
-            if (_alignHCenter) {
-                centerTitleText.x = 0
-                centerTitleText.anchors.horizontalCenter = root.horizontalCenter
-            } else {
-                centerTitleText.anchors.horizontalCenter = undefined
-                centerTitleText.x = Qt.binding(function() { return centerTitleText._leftLimit })
-            }
-        }
     }
 
     //FIXME use the the right class
@@ -536,7 +528,9 @@ FocusScope{
     Row {
         id: playlistGroup
 
-        property int extraRightMargin: 0
+        property int extraRightMargin: (root._showCenterText && !root.showToolbar && root.showCSD)
+                                       ? Math.max(0, root.width - csdDecorations.x)
+                                       : 0
 
         focus: false
         spacing: VLCStyle.margin_xxsmall
@@ -550,7 +544,7 @@ FocusScope{
         Widgets.IconToolButton {
             id: fsExitBtn
             anchors.verticalCenter: parent.verticalCenter
-            visible: MainCtx.intfMainWindow.visibility === Window.FullScreen
+            visible: Boolean(MainCtx.intfMainWindow) && MainCtx.intfMainWindow.visibility === Window.FullScreen
             font.pixelSize: VLCStyle.icon_banner
             text: VLCIcons.defullscreen
             description: qsTr("Exit Fullscreen")
