@@ -499,6 +499,8 @@ if [ -n "$PREBUILT_FAILED" ]; then
     fi
 else
     make -j$JOBS tools
+    # the prebuilt medialibrary does not have the patch from contrib/src/medialibrary
+    make -j$JOBS .medialibrary
 fi
 # CMake contribs (srt, x265, gme) list the shared libgcc_s in their .pc files, but
 # plugin dependencies are only searched in System32: use the static libgcc_eh.
