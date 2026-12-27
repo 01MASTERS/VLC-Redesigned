@@ -43,14 +43,17 @@ TextField {
 
     verticalAlignment: Text.AlignVCenter
 
-    property real radius
+    property real radius: VLCStyle.dp(3, VLCStyle.scale)
+
+    leftPadding: VLCStyle.dp(8, VLCStyle.scale)
+    rightPadding: leftPadding
 
     background: Rectangle {
         implicitWidth: 200
-        implicitHeight: 40
-        border.width: control.enabled ? VLCStyle.dp(2, VLCStyle.scale) : 0
-        color: theme.bg.primary
-        border.color: theme.border
+        implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
+        border.width: control.enabled ? VLCStyle.border : 0
+        color: theme.palette?.isDark ? "#000000" : Qt.rgba(0, 0, 0, 0.05)
+        border.color: control.activeFocus ? theme.accent : Qt.alpha(theme.fg.primary, 0.12)
         border.pixelAligned: (radius < Number.EPSILON)
         radius: control.radius
     }

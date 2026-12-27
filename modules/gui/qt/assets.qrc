@@ -71,6 +71,8 @@
         <file alias="wait4.svg">pixmaps/misc/wait4.svg</file>
         <file alias="volume-slider-inside.svg">pixmaps/misc/volume-slider-inside.svg</file>
         <file alias="volume-slider-outside.svg">pixmaps/misc/volume-slider-outside.svg</file>
+        <file alias="volume-cone.svg">pixmaps/misc/volume-cone.svg</file>
+        <file alias="volume-cone-gradient.svg">pixmaps/misc/volume-cone-gradient.svg</file>
     </qresource>
     <qresource prefix="/sd">
         <file alias="capture-card.svg">pixmaps/sd/capture-card.svg</file>
@@ -156,5 +158,19 @@
         <file alias="audio_waves.svg">pixmaps/icons_twotone/audio_waves.svg</file>
         <file alias="subtitles_cc.svg">pixmaps/icons_twotone/subtitles_cc.svg</file>
         <file alias="library_drawer.svg">pixmaps/icons_twotone/library_drawer.svg</file>
+        <file alias="library_videos.svg">pixmaps/icons_twotone/library_videos.svg</file>
+        <file alias="library_music.svg">pixmaps/icons_twotone/library_music.svg</file>
+        <file alias="library_playlists.svg">pixmaps/icons_twotone/library_playlists.svg</file>
+        <file alias="open_full.svg">pixmaps/icons_twotone/open_full.svg</file>
+        <file alias="general.svg">pixmaps/icons_twotone/general.svg</file>
+        <file alias="interface.svg">pixmaps/icons_twotone/interface.svg</file>
+        <file alias="privacy.svg">pixmaps/icons_twotone/privacy.svg</file>
+        <file alias="playback.svg">pixmaps/icons_twotone/playback.svg</file>
+        <file alias="video.svg">pixmaps/icons_twotone/video.svg</file>
+        <file alias="performance.svg">pixmaps/icons_twotone/performance.svg</file>
+        <file alias="recording.svg">pixmaps/icons_twotone/recording.svg</file>
+        <file alias="queue.svg">pixmaps/icons_twotone/queue.svg</file>
+        <file alias="bookmark.svg">pixmaps/icons_twotone/bookmark.svg</file>
+        <file alias="chapters.svg">pixmaps/icons_twotone/chapters.svg</file>
     </qresource>
 </RCC>

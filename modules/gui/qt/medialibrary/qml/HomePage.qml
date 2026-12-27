@@ -100,9 +100,9 @@ Widgets.PageExt {
 
         Binding on _hasMedias {
             when: !continueWatchingRow.model.loading && !favoritesRow.model.loading
-                  && !newVideoRow.model.loading && !newMusicRow.model.loading
+                  && !newVideoRow.model.loading && !newMusicRow.model.loading && !listenAgainRow.model.loading
             value: continueWatchingRow.visible || favoritesRow.visible
-                   || newVideoRow.visible || newMusicRow.visible
+                   || newVideoRow.visible || newMusicRow.visible || listenAgainRow.visible
             restoreMode: Binding.RestoreNone
         }
 
@@ -540,12 +540,14 @@ Widgets.PageExt {
 
             // Frequently Visited Folders (Area 5)
             ColumnLayout {
-                width: parent.width
+                x: newVideoRow.contentLeftMargin
+                width: parent.width - 2 * x
                 spacing: VLCStyle.dp(8, VLCStyle.scale)
                 property var foldersList: Redesign.frequentFolders()
                 visible: foldersList.length > 0
 
                 T.Label {
+                    topPadding: VLCStyle.margin_xlarge
                     text: qsTr("Frequently Visited Folders")
                     color: theme.fg.primary
                     font.pixelSize: VLCStyle.fontSize_xlarge
@@ -565,14 +567,19 @@ Widgets.PageExt {
                             background: Rectangle {
                                 radius: VLCStyle.card_radius
                                 color: parent.hovered
-                                       ? (theme.palette.isDark ? "#232328" : "#E6E6EB")
-                                       : (theme.palette.isDark ? "#18181B" : "#EFEFF2")
+                                       ? (theme.palette?.isDark ? "#232328" : "#E6E6EB")
+                                       : (theme.palette?.isDark ? "#18181B" : "#EFEFF2")
                                 border.width: 1
-                                border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+                                border.color: theme.palette?.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
                             }
                             contentItem: RowLayout {
                                 spacing: VLCStyle.dp(10, VLCStyle.scale)
-                                T.Label { text: "\uD83D\uDCC1"; font.pixelSize: VLCStyle.dp(18, VLCStyle.scale) }
+                                Image {
+                                    Layout.preferredWidth: VLCStyle.dp(18, VLCStyle.scale)
+                                    Layout.preferredHeight: VLCStyle.dp(18, VLCStyle.scale)
+                                    sourceSize: Qt.size(width * 2, height * 2)
+                                    source: SVGColorImage.colorize("qrc:///twotone/open_folder.svg").color1(Qt.tint(theme.bg.primary, theme.fg.secondary)).accent(theme.accent).uri()
+                                }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 1
@@ -594,7 +601,7 @@ Widgets.PageExt {
                                 }
                             }
                             onClicked: {
-                                MainPlaylistController.append([modelData.path], true)
+                                MainPlaylistController.append([Redesign.fileUrl(modelData.path)], true)
                             }
                         }
                     }
@@ -604,7 +611,8 @@ Widgets.PageExt {
             // Network Stream Playlists + Quick Add Card (Area 5)
             ColumnLayout {
                 id: homeStreamsSection
-                width: parent.width
+                x: newVideoRow.contentLeftMargin
+                width: parent.width - 2 * x
                 spacing: VLCStyle.dp(8, VLCStyle.scale)
                 property int stRev: 0
                 Connections {
@@ -616,6 +624,7 @@ Widgets.PageExt {
                     Layout.fillWidth: true
                     T.Label {
                         Layout.fillWidth: true
+                        topPadding: VLCStyle.margin_xlarge
                         text: qsTr("Network Streams")
                         color: theme.fg.primary
                         font.pixelSize: VLCStyle.fontSize_xlarge
@@ -641,14 +650,19 @@ Widgets.PageExt {
                             background: Rectangle {
                                 radius: VLCStyle.card_radius
                                 color: parent.hovered
-                                       ? (theme.palette.isDark ? "#232328" : "#E6E6EB")
-                                       : (theme.palette.isDark ? "#18181B" : "#EFEFF2")
+                                       ? (theme.palette?.isDark ? "#232328" : "#E6E6EB")
+                                       : (theme.palette?.isDark ? "#18181B" : "#EFEFF2")
                                 border.width: 1
-                                border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+                                border.color: theme.palette?.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
                             }
                             contentItem: RowLayout {
                                 spacing: VLCStyle.dp(10, VLCStyle.scale)
-                                T.Label { text: "\uD83C\uDF10"; font.pixelSize: VLCStyle.dp(18, VLCStyle.scale) }
+                                Image {
+                                    Layout.preferredWidth: VLCStyle.dp(18, VLCStyle.scale)
+                                    Layout.preferredHeight: VLCStyle.dp(18, VLCStyle.scale)
+                                    sourceSize: Qt.size(width * 2, height * 2)
+                                    source: SVGColorImage.colorize("qrc:///twotone/stream.svg").color1(Qt.tint(theme.bg.primary, theme.fg.secondary)).accent(theme.accent).uri()
+                                }
                                 T.Label {
                                     Layout.fillWidth: true
                                     text: modelData.name || qsTr("Stream")

@@ -57,6 +57,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QLibrary>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QProcess>
@@ -69,6 +70,14 @@
 #include <QThreadPool>
 
 #include <cmath>
+
+#ifdef _WIN32
+# include <initguid.h>
+# include <mfapi.h>
+# include <mfidl.h>
+# include <mfreadwrite.h>
+# include <wrl/client.h>
+#endif
 
 namespace {
 
@@ -140,6 +149,78 @@ QString categoryForActionName(const char *cfgName)
         || s.contains(QStringLiteral("title")) || s.contains(QStringLiteral("disc")))
         return QStringLiteral("Navigation");
     return QStringLiteral("Playback");
+}
+
+/* Peak level of each of the barCount equal slices of an audio file, 0..1.
+ * Empty when the file can not be decoded: the seek bar then stays plain. */
+QVariantList decodePeaks(const QString &path, int barCount, const std::atomic_bool &cancelled)
+{
+    QVariantList bars;
+#ifdef _WIN32
+    using Microsoft::WRL::ComPtr;
+    // resolved at runtime: Windows N editions do not ship Media Foundation
+    const auto startup = reinterpret_cast<decltype(&MFStartup)>(QLibrary::resolve("mfplat", "MFStartup"));
+    const auto shutdown = reinterpret_cast<decltype(&MFShutdown)>(QLibrary::resolve("mfplat", "MFShutdown"));
+    const auto createType = reinterpret_cast<decltype(&MFCreateMediaType)>(QLibrary::resolve("mfplat", "MFCreateMediaType"));
+    const auto createReader = reinterpret_cast<decltype(&MFCreateSourceReaderFromURL)>(
+        QLibrary::resolve("mfreadwrite", "MFCreateSourceReaderFromURL"));
+    if (!startup || !shutdown || !createType || !createReader || FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)))
+        return bars;
+    if (SUCCEEDED(startup(MF_VERSION, MFSTARTUP_LITE)))
+    {
+        ComPtr<IMFSourceReader> reader;
+        ComPtr<IMFMediaType> type;
+        PROPVARIANT duration{};
+        const std::wstring file = QDir::toNativeSeparators(path).toStdWString();
+        const DWORD audio = MF_SOURCE_READER_FIRST_AUDIO_STREAM;
+        if (SUCCEEDED(createReader(file.c_str(), nullptr, &reader))
+            && SUCCEEDED(createType(&type))
+            && SUCCEEDED(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio))
+            && SUCCEEDED(type->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM))
+            && SUCCEEDED(type->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16))
+            && SUCCEEDED(reader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE))
+            && SUCCEEDED(reader->SetStreamSelection(audio, TRUE))
+            && SUCCEEDED(reader->SetCurrentMediaType(audio, nullptr, type.Get()))
+            && SUCCEEDED(reader->GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE, MF_PD_DURATION, &duration))
+            && duration.uhVal.QuadPart > 0)
+        {
+            QVector<int> peaks(barCount, 0);
+            int loudest = 0;
+            for (;;)
+            {
+                DWORD flags = 0;
+                LONGLONG time = 0;
+                ComPtr<IMFSample> sample;
+                if (cancelled || FAILED(reader->ReadSample(audio, 0, nullptr, &flags, &time, &sample))
+                    || (flags & MF_SOURCE_READERF_ENDOFSTREAM))
+                    break;
+                ComPtr<IMFMediaBuffer> buffer;
+                BYTE *data = nullptr;
+                DWORD size = 0;
+                if (!sample || FAILED(sample->ConvertToContiguousBuffer(&buffer))
+                    || FAILED(buffer->Lock(&data, nullptr, &size)))
+                    continue;
+                int peak = 0;
+                const auto *pcm = reinterpret_cast<const int16_t *>(data);
+                for (DWORD i = 0; i < size / sizeof(*pcm); ++i)
+                    peak = std::max(peak, std::abs(int(pcm[i])));
+                buffer->Unlock();
+                const int bar = qBound(0, int(double(time) / duration.uhVal.QuadPart * barCount), barCount - 1);
+                peaks[bar] = std::max(peaks[bar], peak);
+                loudest = std::max(loudest, peak);
+            }
+            for (int i = 0; loudest > 0 && i < barCount; ++i)
+                bars.append(double(peaks[i]) / loudest);
+        }
+        PropVariantClear(&duration);
+        shutdown();
+    }
+    CoUninitialize();
+#else
+    // shortcut: no waveform outside Windows, needs a decoder that is not Media Foundation
+    Q_UNUSED(path) Q_UNUSED(barCount) Q_UNUSED(cancelled)
+#endif
+    return bars;
 }
 
 struct ThumbReqCtx
@@ -542,6 +623,51 @@ QVariantList RedesignController::getModuleChoices(const QString &capability) con
     }
     module_list_free(list);
     return result;
+}
+
+QString RedesignController::getConfigText(const QString &key) const
+{
+    const module_config_t *cfg = config_FindConfig(key.toUtf8().constData());
+    if (cfg && IsConfigFloatType(cfg->i_type))
+        return QString::number(getConfigFloat(key));
+    if (cfg && IsConfigIntegerType(cfg->i_type))
+        return QString::number(getConfigInt(key));
+    return getConfigString(key);
+}
+
+void RedesignController::setConfigText(const QString &key, const QString &val)
+{
+    const module_config_t *cfg = config_FindConfig(key.toUtf8().constData());
+    if (!cfg || IsConfigStringType(cfg->i_type))
+        return setConfigString(key, val);
+
+    bool ok = false;
+    const double number = val.toDouble(&ok);
+    if (!ok)
+        return; // keep the previous value
+    if (IsConfigFloatType(cfg->i_type))
+        setConfigFloat(key, qBound(double(cfg->min.f), number, double(cfg->max.f)));
+    else
+        setConfigInt(key, int(qBound(double(cfg->min.i), std::round(number), double(cfg->max.i))));
+}
+
+QString RedesignController::getConfigHelp(const QString &key) const
+{
+    const module_config_t *cfg = config_FindConfig(key.toUtf8().constData());
+    if (!cfg)
+    {
+        qWarning() << "unknown VLC option" << key;
+        return {};
+    }
+    return cfg->psz_longtext ? qfut(cfg->psz_longtext) : QString();
+}
+
+void RedesignController::setSubtitleScale(int percent)
+{
+    percent = qBound(10, percent, 500);
+    config_PutInt("sub-text-scale", percent);
+    vlc_player_locker lock{ m_intf->p_player };
+    vlc_player_SetSubtitleTextScale(m_intf->p_player, percent);
 }
 
 void RedesignController::saveConfig()
@@ -987,15 +1113,11 @@ QVariantList RedesignController::getSubtitleCuesForMedia(const QString &mediaMrl
     QString subPath = pairedSubtitleForMedia(mediaMrl);
     if (subPath.isEmpty())
     {
-        const QUrl mediaUrl(mediaMrl);
-        if (mediaUrl.isLocalFile())
+        for (const QVariant &row : listFolderVideosAndSubtitles(mediaMrl))
         {
-            const QFileInfo fi(mediaUrl.toLocalFile());
-            const QDir dir = fi.dir();
-            const QString stem = fi.completeBaseName();
-            const QStringList candidates = dir.entryList({stem + QStringLiteral("*.srt"), stem + QStringLiteral("*.vtt")}, QDir::Files);
-            if (!candidates.isEmpty())
-                subPath = dir.filePath(candidates.first());
+            const QVariantMap m = row.toMap();
+            if (m.value(QStringLiteral("videoMrl")).toString() == mediaMrl)
+                subPath = m.value(QStringLiteral("subPath")).toString();
         }
     }
     else
@@ -1047,18 +1169,7 @@ QVariantList RedesignController::getWaveformBars(const QString &mediaMrl, int ba
 
     const QUrl url(mediaMrl);
     if (!url.isLocalFile())
-    {
-        // Smooth fallback envelope for non-local stream URIs
-        QVariantList bars;
-        bars.reserve(barCount);
-        for (int i = 0; i < barCount; ++i)
-        {
-            const double v = 0.25 + 0.65 * std::abs(std::sin(i * 0.37) * std::cos(i * 0.19));
-            bars.append(v);
-        }
-        m_waveformCache.insert(cacheKey, bars);
-        return bars;
-    }
+        return {};
 
     if (m_waveformInFlight.contains(cacheKey))
         return {};
@@ -1069,50 +1180,7 @@ QVariantList RedesignController::getWaveformBars(const QString &mediaMrl, int ba
     const std::shared_ptr<std::atomic_bool> shuttingDown = m_shuttingDown;
 
     m_bgPool.start([owner, shuttingDown, mediaMrl, localPath, cacheKey, barCount]() {
-        QVariantList bars;
-        QFile file(localPath);
-        if (!shuttingDown->load() && file.open(QIODevice::ReadOnly))
-        {
-            const qint64 sz = file.size();
-            const qint64 skip = qMin<qint64>(sz / 20, 4096);
-            const qint64 usable = qMax<qint64>(1, sz - skip);
-            const qint64 step = qMax<qint64>(1, usable / barCount);
-            const int sampleBytes = static_cast<int>(qMin<qint64>(step, 1024));
-            QByteArray buf(sampleBytes, Qt::Uninitialized);
-            QVector<double> raw;
-            raw.reserve(barCount);
-            double maxVal = 0.001;
-            for (int i = 0; i < barCount; ++i)
-            {
-                if (shuttingDown->load())
-                    return;
-                file.seek(skip + i * step);
-                const qint64 got = file.read(buf.data(), sampleBytes);
-                double acc = 0.0;
-                if (got > 1)
-                {
-                    const auto *u = reinterpret_cast<const unsigned char *>(buf.constData());
-                    for (qint64 k = 1; k < got; ++k)
-                        acc += std::abs(static_cast<int>(u[k]) - static_cast<int>(u[k - 1]));
-                    acc /= static_cast<double>(got - 1);
-                }
-                raw.append(acc);
-                if (acc > maxVal)
-                    maxVal = acc;
-            }
-            bars.reserve(barCount);
-            for (int i = 0; i < barCount; ++i)
-            {
-                const double norm = qBound(0.14, 0.14 + 0.86 * (raw[i] / maxVal), 1.0);
-                bars.append(norm);
-            }
-        }
-        if (bars.isEmpty())
-        {
-            bars.reserve(barCount);
-            for (int i = 0; i < barCount; ++i)
-                bars.append(0.25 + 0.65 * std::abs(std::sin(i * 0.37) * std::cos(i * 0.19)));
-        }
+        const QVariantList bars = decodePeaks(localPath, barCount, *shuttingDown);
         if (!owner || shuttingDown->load())
             return;
         QMetaObject::invokeMethod(owner.data(), [owner, mediaMrl, cacheKey, bars]() {
@@ -1291,6 +1359,7 @@ QVariantList RedesignController::listLocalFolderItems(const QString &folderPath,
             {QStringLiteral("path"), d.absoluteFilePath()},
             {QStringLiteral("mrl"), QUrl::fromLocalFile(d.absoluteFilePath()).toString()},
             {QStringLiteral("isFolder"), true},
+            {QStringLiteral("modified"), d.lastModified().toMSecsSinceEpoch()},
             {QStringLiteral("watched"), false}
         });
     }
@@ -1304,10 +1373,45 @@ QVariantList RedesignController::listLocalFolderItems(const QString &folderPath,
             {QStringLiteral("path"), f.absoluteFilePath()},
             {QStringLiteral("mrl"), mrl},
             {QStringLiteral("isFolder"), false},
+            {QStringLiteral("modified"), f.lastModified().toMSecsSinceEpoch()},
             {QStringLiteral("watched"), isUrlWatched(mrl)}
         });
     }
     return items;
+}
+
+void RedesignController::requestFolderDetails(const QString &folder, const QStringList &mrls)
+{
+    vlc_medialibrary_t *ml = vlc_ml_instance_get(m_intf);
+    if (!ml || mrls.isEmpty())
+        return;
+    const QPointer<RedesignController> owner(this);
+    const std::shared_ptr<std::atomic_bool> shuttingDown = m_shuttingDown;
+    m_bgPool.start([owner, shuttingDown, ml, folder, mrls]() {
+        QVariantMap details;
+        for (const QString &mrl : mrls)
+        {
+            if (shuttingDown->load())
+                return;
+            // the library stores the encoded form
+            const QByteArray encoded = QUrl(mrl).toEncoded();
+            vlc_ml_media_t *media = vlc_ml_get_media_by_mrl(ml, encoded.constData());
+            if (!media)
+                continue;
+            const vlc_ml_thumbnail_t &thumb = media->thumbnails[VLC_ML_THUMBNAIL_SMALL];
+            QVariantMap item{ {QStringLiteral("progress"), qBound(0.0, media->f_progress, 1.0)} };
+            if (thumb.i_status == VLC_ML_THUMBNAIL_STATUS_AVAILABLE && thumb.psz_mrl)
+                item.insert(QStringLiteral("thumbnail"), QString::fromUtf8(thumb.psz_mrl));
+            details.insert(mrl, item);
+            vlc_ml_release(media);
+        }
+        if (details.isEmpty() || shuttingDown->load())
+            return;
+        QMetaObject::invokeMethod(owner.data(), [owner, folder, details]() {
+            if (owner)
+                emit owner->folderDetailsReady(folder, details);
+        }, Qt::QueuedConnection);
+    });
 }
 
 QString RedesignController::downloadToTempFile(vlc_object_t *obj, const QString &url, bool gunzip,
@@ -1586,7 +1690,7 @@ QVariantList RedesignController::subtitlePresets() const
         {QStringLiteral("font"), QStringLiteral("Arial")},
         {QStringLiteral("color"), QStringLiteral("#FFFFFF")},
         {QStringLiteral("outlineColor"), QStringLiteral("#000000")},
-        {QStringLiteral("relSize"), 16},
+        {QStringLiteral("scale"), 100},
         {QStringLiteral("outlineThickness"), 4},
         {QStringLiteral("bgOpacity"), 0}
     });
@@ -1595,7 +1699,7 @@ QVariantList RedesignController::subtitlePresets() const
         {QStringLiteral("font"), QStringLiteral("Segoe UI")},
         {QStringLiteral("color"), QStringLiteral("#FFE680")},
         {QStringLiteral("outlineColor"), QStringLiteral("#000000")},
-        {QStringLiteral("relSize"), 14},
+        {QStringLiteral("scale"), 115},
         {QStringLiteral("outlineThickness"), 4},
         {QStringLiteral("bgOpacity"), 128}
     });
@@ -1604,7 +1708,7 @@ QVariantList RedesignController::subtitlePresets() const
         {QStringLiteral("font"), QStringLiteral("Trebuchet MS")},
         {QStringLiteral("color"), QStringLiteral("#FFFFFF")},
         {QStringLiteral("outlineColor"), QStringLiteral("#141414")},
-        {QStringLiteral("relSize"), 18},
+        {QStringLiteral("scale"), 90},
         {QStringLiteral("outlineThickness"), 6},
         {QStringLiteral("bgOpacity"), 0}
     });
@@ -1619,7 +1723,7 @@ QVariantList RedesignController::subtitlePresets() const
             {QStringLiteral("font"), s->value("font", QStringLiteral("Arial")).toString()},
             {QStringLiteral("color"), s->value("color", QStringLiteral("#FFFFFF")).toString()},
             {QStringLiteral("outlineColor"), s->value("outlineColor", QStringLiteral("#000000")).toString()},
-            {QStringLiteral("relSize"), s->value("relSize", 16).toInt()},
+            {QStringLiteral("scale"), s->value("scale", 100).toInt()},
             {QStringLiteral("outlineThickness"), s->value("outlineThickness", 4).toInt()},
             {QStringLiteral("bgOpacity"), s->value("bgOpacity", 0).toInt()}
         });
@@ -1642,7 +1746,7 @@ void RedesignController::applySubtitlePreset(const QString &name)
             const QColor oc(m.value(QStringLiteral("outlineColor")).toString());
             setConfigInt(QStringLiteral("freetype-color"), fc.rgb() & 0xFFFFFF);
             setConfigInt(QStringLiteral("freetype-outline-color"), oc.rgb() & 0xFFFFFF);
-            setConfigInt(QStringLiteral("freetype-rel-fontsize"), m.value(QStringLiteral("relSize")).toInt());
+            setSubtitleScale(m.value(QStringLiteral("scale")).toInt());
             setConfigInt(QStringLiteral("freetype-outline-thickness"), m.value(QStringLiteral("outlineThickness")).toInt());
             setConfigInt(QStringLiteral("freetype-background-opacity"), m.value(QStringLiteral("bgOpacity")).toInt());
             setUiSetting(QStringLiteral("activeSubtitlePreset"), name);
@@ -1661,7 +1765,7 @@ void RedesignController::saveSubtitlePreset(const QString &name)
     s->setValue("font", getConfigString(QStringLiteral("freetype-font"), QStringLiteral("Arial")));
     s->setValue("color", QColor::fromRgb(static_cast<QRgb>(getConfigInt(QStringLiteral("freetype-color"), 0xFFFFFF))).name());
     s->setValue("outlineColor", QColor::fromRgb(static_cast<QRgb>(getConfigInt(QStringLiteral("freetype-outline-color"), 0))).name());
-    s->setValue("relSize", getConfigInt(QStringLiteral("freetype-rel-fontsize"), 16));
+    s->setValue("scale", getConfigInt(QStringLiteral("sub-text-scale"), 100));
     s->setValue("outlineThickness", getConfigInt(QStringLiteral("freetype-outline-thickness"), 4));
     s->setValue("bgOpacity", getConfigInt(QStringLiteral("freetype-background-opacity"), 0));
     s->endGroup();

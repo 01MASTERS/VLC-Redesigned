@@ -243,33 +243,60 @@ void MLBookmarkModel::sort( int column, Qt::SortOrder order )
 void MLBookmarkModel::add()
 {
     vlc_tick_t currentTime;
+    QString mrl;
     {
         vlc_player_locker lock{ m_player };
         currentTime = vlc_player_GetTime( m_player );
+        if ( input_item_t *media = vlc_player_GetCurrentMedia( m_player ) )
+        {
+            char *uri = input_item_GetURI( media );
+            mrl = qfu( uri );
+            free( uri );
+        }
     }
 
-    if (m_currentMediaId == 0)
+    if (mrl.isEmpty())
         return;
 
-    m_mediaLib->runOnMLThread(this,
-    //ML thread
-    [mediaId = m_currentMediaId, currentTime, count = rowCount()](vlc_medialibrary_t* ml)
+    uint64_t revision;
     {
-        int64_t time = MS_FROM_VLC_TICK(currentTime);
+        vlc::threads::mutex_locker lock{ m_mutex };
+        revision = m_revision;
+    }
 
-        vlc_ml_media_add_bookmark(ml, mediaId, time);
-
-        ml_unique_ptr<vlc_ml_media_t> media { vlc_ml_get_media(ml, mediaId) };
-
-        if (media)
+    struct Ctx {
+        uint64_t mediaId = 0;
+    };
+    m_mediaLib->runOnMLThread<Ctx>(this,
+    //ML thread
+    [mediaId = m_currentMediaId, mrl, currentTime](vlc_medialibrary_t* ml, Ctx& ctx)
+    {
+        ctx.mediaId = mediaId;
+        if (mediaId == 0)
         {
-            QString name = qtr("Bookmark at %1").arg(VLCDuration::fromMS( time ).formatHMS());
-
-            vlc_ml_media_update_bookmark(ml, mediaId, time, qtu(name), nullptr);
+            // a file which is played for the first time is not known by the library yet
+            vlc_ml_media_t *media = vlc_ml_get_media_by_mrl( ml, qtu( mrl ) );
+            if (!media)
+                media = vlc_ml_new_external_media( ml, qtu( mrl ) );
+            if (!media)
+                return;
+            ctx.mediaId = media->i_id;
+            vlc_ml_release( media );
         }
+
+        const int64_t time = MS_FROM_VLC_TICK(currentTime);
+        const QString name = qtr("Bookmark at %1").arg(VLCDuration::fromMS( time ).formatHMS());
+        vlc_ml_media_add_bookmark(ml, ctx.mediaId, time);
+        vlc_ml_media_update_bookmark(ml, ctx.mediaId, time, qtu(name), nullptr);
     },
     //UI thread
-    [this](){
+    [this, revision](quint64, Ctx& ctx) {
+        {
+            vlc::threads::mutex_locker lock{ m_mutex };
+            if (m_revision != revision) // another media is playing now
+                return;
+        }
+        m_currentMediaId = ctx.mediaId;
         refresh( MLBOOKMARKMODEL_REFRESH );
     });
 }

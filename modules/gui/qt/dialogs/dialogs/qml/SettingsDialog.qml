@@ -17,7 +17,6 @@
  *****************************************************************************/
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
 import QtQuick.Templates as T
 import QtQuick.Layouts
 
@@ -25,6 +24,7 @@ import VLC.MainInterface
 import VLC.Style
 import VLC.Widgets as Widgets
 import VLC.Player
+import VLC.Dialogs
 import VLC.Util
 
 T.Popup {
@@ -35,920 +35,652 @@ T.Popup {
     focus: true
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
-    width: Math.min(parent ? parent.width * 0.90 : 980, VLCStyle.dp(980, VLCStyle.scale))
-    height: Math.min(parent ? parent.height * 0.88 : 660, VLCStyle.dp(660, VLCStyle.scale))
+    width: Math.min(parent ? parent.width * 0.92 : 0, VLCStyle.dp(860, VLCStyle.scale))
+    height: Math.min(parent ? parent.height * 0.92 : 0, VLCStyle.dp(680, VLCStyle.scale))
     anchors.centerIn: parent
     padding: 0
 
     property int selectedCategory: 0
-    property string searchQuery: ""
-    property int rev: 0
-    property bool showAdvancedInterface: false
-    property bool showAdvancedSubtitles: false
-    property bool showAdvancedCodecs: false
-
-    readonly property var categories: [
-        { section: qsTr("App"), title: qsTr("Interface"), idx: 0 },
-        { section: qsTr("App"), title: qsTr("Hotkeys"), idx: 1 },
-        { section: qsTr("Media"), title: qsTr("Playback"), idx: 2 },
-        { section: qsTr("Media"), title: qsTr("Video"), idx: 3 },
-        { section: qsTr("Media"), title: qsTr("Audio"), idx: 4 },
-        { section: qsTr("Media"), title: qsTr("Subtitles & OSD"), idx: 5 },
-        { section: qsTr("Media"), title: qsTr("Media Library"), idx: 6 },
-        { section: qsTr("Media"), title: qsTr("Stream / Network"), idx: 7 },
-        { section: qsTr("Media"), title: qsTr("Recording & Captures"), idx: 8 },
-        { section: qsTr("System"), title: qsTr("Input / Codecs"), idx: 9 },
-        { section: qsTr("System"), title: qsTr("Privacy"), idx: 10 },
-        { section: qsTr("System"), title: qsTr("Plugins & Extensions"), idx: 11 },
-        { section: qsTr("System"), title: qsTr("Developer"), idx: 12 }
-    ]
+    property bool showAdvanced: false
+    // bumped to re-read options, which have no change notification
+    property int revision: 0
+    readonly property string query: searchField.text.trim().toLowerCase()
 
     readonly property ColorContext colorContext: ColorContext {
         id: theme
         colorSet: ColorContext.Window
     }
 
+    function openCategory(index) {
+        selectCategory(index)
+        searchField.clear()
+        revision++
+        open()
+    }
+
+    function selectCategory(index) {
+        selectedCategory = Helpers.clamp(index, 0, pages.length - 1)
+        showAdvanced = false
+        rowsView.positionViewAtBeginning()
+    }
+
+    onClosed: Redesign.saveConfig()
+
+    // Page rows:
+    //   h: heading
+    //   t: title, key: VLC option, live: variable updated on the running player
+    //   kind: "bool" (default), "choice", "module" (cap), "text", "password", "path", "range" (from, to, step,
+    //         suffix, factor), "color", or "custom" with component
+    //   help: replaces the help text of the option, adv: only listed under Advanced Options
+    readonly property var pages: [
+        { section: qsTr("App"), title: qsTr("General"), heading: qsTr("Global Settings"), icon: "general", rows: [
+            { h: qsTr("Appearance") },
+            { t: qsTr("Theme"), kind: "custom", component: themeControl },
+            { t: qsTr("Accent color"), kind: "custom", component: accentControl },
+            { t: qsTr("Interface scale"), kind: "custom", component: scaleControl },
+            { h: qsTr("Startup") },
+            { t: qsTr("Show error dialogs"), key: "qt-error-dialogs" },
+            { t: qsTr("Check for updates automatically"), key: "qt-updates-notif" },
+            { t: qsTr("Welcome screen"), kind: "custom", component: onboardingControl },
+            { h: qsTr("Diagnostics") },
+            { t: qsTr("Save a log"), key: "file-logging" },
+            { t: qsTr("Log file"), key: "logfile", kind: "text" },
+            { t: qsTr("Log details"), key: "log-verbose", kind: "choice" },
+            { h: qsTr("Everything else"), adv: true },
+            { t: qsTr("All VLC options"), kind: "custom", component: classicControl, adv: true,
+              help: qsTr("Opens the classic preferences window, which lists every option of every module.") },
+            { t: qsTr("Reset all settings"), kind: "custom", component: resetControl, adv: true }
+        ] },
+        { section: qsTr("App"), title: qsTr("Interface"), heading: qsTr("Interface Settings"), icon: "interface", rows: [
+            { h: qsTr("Window") },
+            { t: qsTr("Play video inside main window"), key: "embedded-video" },
+            { t: qsTr("Resize window to fit video"), key: "qt-video-autoresize" },
+            { t: qsTr("Keep window above other windows"), key: "video-on-top", live: "video-on-top" },
+            { t: qsTr("Use the system title bar"), key: "qt-titlebar" },
+            { t: qsTr("Show the file name in the title bar"), key: "qt-name-in-title" },
+            { t: qsTr("Picture in Picture when leaving the player"), key: "qt-pip-mode" },
+            { h: qsTr("Playback Controls") },
+            { t: qsTr("Keep the controls outside the video"), kind: "custom", component: pinControl },
+            { t: qsTr("Fullscreen button in the title bar"), kind: "custom", component: topFullscreenControl },
+            { t: qsTr("Start in compact mode"), key: "qt-minimal-view" },
+            { t: qsTr("Hide the controls after"), key: "mouse-hide-timeout", kind: "range", from: 0, to: 10, step: 0.5, factor: 1000, suffix: " s" },
+            { t: qsTr("Show controls in fullscreen"), key: "qt-fs-controller" },
+            { t: qsTr("Buttons and layout"), kind: "custom", component: customizeControl },
+            { h: qsTr("Notifications and System Tray") },
+            { t: qsTr("Show the tray icon"), key: "qt-system-tray" },
+            { t: qsTr("Notify when the media changes"), key: "qt-notification", kind: "choice" },
+            { t: qsTr("Close to the system tray"), key: "qt-close-to-system-tray" },
+            { t: qsTr("Pause when minimized"), key: "qt-pause-minimized" }
+        ] },
+        { section: qsTr("App"), title: qsTr("Privacy"), heading: qsTr("Privacy Settings"), icon: "privacy", rows: [
+            { h: qsTr("History") },
+            { t: qsTr("Save recently played items"), key: "save-recentplay" },
+            { t: qsTr("Remember the playback position"), key: "restore-playback-pos", kind: "choice" },
+            { h: qsTr("Network") },
+            { t: qsTr("Fetch titles and cover art from the internet"), key: "metadata-network-access" },
+            { t: qsTr("Last.fm username"), key: "lastfm-username", kind: "text" },
+            { t: qsTr("Last.fm password"), key: "lastfm-password", kind: "password" },
+            { t: qsTr("Last.fm submission URL"), key: "scrobbler-url", kind: "text", adv: true }
+        ] },
+        { section: qsTr("App"), title: qsTr("Controls"), heading: qsTr("Mouse, Keyboard & Remote Controls"), icon: "shortcuts", rows: [
+            { h: qsTr("Keyboard Shortcuts") },
+            { t: qsTr("Shortcuts"), kind: "custom", component: shortcutsControl },
+            { h: qsTr("Skip Amounts") },
+            { t: qsTr("Very short skip"), key: "extrashort-jump-size", kind: "text", suffix: " s" },
+            { t: qsTr("Short skip"), key: "short-jump-size", kind: "text", suffix: " s" },
+            { t: qsTr("Medium skip"), key: "medium-jump-size", kind: "text", suffix: " s" },
+            { t: qsTr("Long skip"), key: "long-jump-size", kind: "text", suffix: " s" },
+            { h: qsTr("Mouse") },
+            { t: qsTr("Scroll wheel"), key: "hotkeys-y-wheel-mode", kind: "choice" },
+            { t: qsTr("Horizontal scroll"), key: "hotkeys-x-wheel-mode", kind: "choice" },
+            { h: qsTr("Remotes") },
+            { t: qsTr("Web remote control password"), key: "http-password", kind: "password" },
+            { t: qsTr("Port"), key: "http-port", kind: "text" }
+        ] },
+        { section: qsTr("Media"), title: qsTr("Playback"), heading: qsTr("Playback Defaults"), icon: "playback", rows: [
+            { h: qsTr("Startup") },
+            { t: qsTr("Continue where you left off"), key: "restore-playback-pos", kind: "choice" },
+            { t: qsTr("Start paused"), key: "start-paused" },
+            { t: qsTr("Default speed"), key: "rate", kind: "range", from: 0.25, to: 2, step: 0.05, suffix: "x" },
+            { h: qsTr("Seek Bar") },
+            { t: qsTr("Show subtitle timeline"), kind: "custom", component: timelineControl },
+            { t: qsTr("Show waveform for music"), kind: "custom", component: waveformControl },
+            { t: qsTr("Show metadata"), kind: "custom", component: metadataControl },
+            { t: qsTr("Fast seeking"), key: "input-fast-seek" },
+            { h: qsTr("Order") },
+            { t: qsTr("Shuffle"), key: "random" },
+            { t: qsTr("Repeat the queue"), key: "loop" },
+            { t: qsTr("Repeat the current item"), key: "repeat" },
+            { t: qsTr("Stop after each item"), key: "play-and-stop" },
+            { t: qsTr("Pause on the last frame"), key: "play-and-pause" },
+            { t: qsTr("Quit when the queue ends"), key: "play-and-exit" },
+            { h: qsTr("Tracks"), adv: true },
+            { t: qsTr("Preferred video quality"), key: "preferred-resolution", kind: "choice", adv: true },
+            { t: qsTr("Keep pitch when the speed changes"), key: "audio-time-stretch", adv: true }
+        ] },
+        { section: qsTr("Media"), title: qsTr("Video"), heading: qsTr("Video Defaults"), icon: "video", rows: [
+            { h: qsTr("Output") },
+            { t: qsTr("Enable video"), key: "video" },
+            { t: qsTr("Start videos in fullscreen"), key: "fullscreen" },
+            { t: qsTr("Stop the screensaver during playback"), key: "disable-screensaver" },
+            { h: qsTr("Deinterlacing") },
+            { t: qsTr("Deinterlacing"), key: "deinterlace", kind: "choice" },
+            { t: qsTr("Method"), key: "deinterlace-mode", kind: "choice" },
+            { h: qsTr("Framing") },
+            { t: qsTr("Aspect ratio"), key: "aspect-ratio", kind: "text", placeholder: "16:9" },
+            { t: qsTr("Crop"), key: "crop", kind: "text", placeholder: "4:3" },
+            { h: qsTr("Snapshots") },
+            { t: qsTr("Save snapshots to"), key: "snapshot-path", kind: "path" },
+            { t: qsTr("Format"), key: "snapshot-format", kind: "choice" },
+            { h: qsTr("Renderer"), adv: true },
+            { t: qsTr("Video output module"), key: "vout", kind: "module", cap: "vout display", adv: true }
+        ] },
+        { section: qsTr("Media"), title: qsTr("Audio"), heading: qsTr("Audio Defaults"), icon: "audio_waves", rows: [
+            { h: qsTr("Output") },
+            { t: qsTr("Enable audio"), key: "audio" },
+            { t: qsTr("Preferred language"), key: "audio-language", kind: "text", placeholder: qsTr("e.g. en, English") },
+            { t: qsTr("Stereo mode"), key: "stereo-mode", kind: "choice", live: "stereo-mode" },
+            { h: qsTr("Volume") },
+            { t: qsTr("Maximum volume"), key: "qt-max-volume", kind: "range", from: 100, to: 300, step: 5, suffix: " %" },
+            { t: qsTr("Remember the last volume"), key: "volume-save" },
+            { t: qsTr("Volume step"), key: "volume-step", kind: "text" },
+            { h: qsTr("Loudness") },
+            { t: qsTr("Replay gain"), key: "audio-replay-gain-mode", kind: "choice" },
+            { t: qsTr("Replay gain preamp"), key: "audio-replay-gain-preamp", kind: "range", from: -20, to: 20, step: 0.5, suffix: " dB" },
+            { h: qsTr("Effects") },
+            { t: qsTr("Equalizer and filters"), kind: "custom", component: audioEffectsControl },
+            { h: qsTr("Renderer"), adv: true },
+            { t: qsTr("Audio output module"), key: "aout", kind: "module", cap: "audio output", adv: true }
+        ] },
+        { section: qsTr("Media"), title: qsTr("Subtitles"), heading: qsTr("Subtitle Defaults"), icon: "subtitles_cc", rows: [
+            { h: qsTr("Tracks & Languages") },
+            { t: qsTr("Enable subtitles"), key: "spu" },
+            { t: qsTr("Preferred language"), key: "sub-language", kind: "text", placeholder: qsTr("e.g. en, English") },
+            { t: qsTr("Text encoding"), key: "subsdec-encoding", kind: "choice" },
+            { h: qsTr("Loading Subtitles") },
+            { t: qsTr("Load subtitle files automatically"), key: "sub-autodetect-file" },
+            { t: qsTr("File name matching"), key: "sub-autodetect-fuzzy", kind: "choice", choices: [
+                { value: 0, text: qsTr("Never load") },
+                { value: 1, text: qsTr("Any subtitle file") },
+                { value: 2, text: qsTr("Contains the movie name") },
+                { value: 3, text: qsTr("Movie name with extra characters") },
+                { value: 4, text: qsTr("Exactly the movie name") } ],
+              help: qsTr("Which subtitle files in the folder of the video are picked up.") },
+            { h: qsTr("Appearance") },
+            { t: qsTr("Font size"), kind: "range", key: "sub-text-scale", from: 25, to: 300, step: 5, suffix: " %" },
+            { t: qsTr("Font"), key: "freetype-font", kind: "text", placeholder: "Arial" },
+            { t: qsTr("Bold"), key: "freetype-bold" },
+            { t: qsTr("Text color"), key: "freetype-color", kind: "color" },
+            { t: qsTr("Text opacity"), key: "freetype-opacity", kind: "range", from: 0, to: 100, step: 5, factor: 2.55, suffix: " %" },
+            { t: qsTr("Outline thickness"), key: "freetype-outline-thickness", kind: "choice" },
+            { t: qsTr("Outline color"), key: "freetype-outline-color", kind: "color" },
+            { t: qsTr("Shadow opacity"), key: "freetype-shadow-opacity", kind: "range", from: 0, to: 100, step: 5, factor: 2.55, suffix: " %" },
+            { t: qsTr("Background color"), key: "freetype-background-color", kind: "color" },
+            { t: qsTr("Background opacity"), key: "freetype-background-opacity", kind: "range", from: 0, to: 100, step: 5, factor: 2.55, suffix: " %" },
+            { t: qsTr("Vertical offset"), key: "sub-margin", kind: "range", from: 0, to: 200, step: 5, suffix: " px" },
+            { h: qsTr("On-Screen Messages") },
+            { t: qsTr("On-screen display"), key: "osd" },
+            { t: qsTr("Show feedback for shortcuts"), kind: "custom", component: osdControl },
+            { t: qsTr("Show filename when a video starts"), key: "video-title-show" },
+            { t: qsTr("Show filename for"), key: "video-title-timeout", kind: "range", from: 0.5, to: 10, step: 0.5, factor: 1000, suffix: " s" }
+        ] },
+        { section: qsTr("Media"), title: qsTr("Library"), heading: qsTr("Playlists, Folders & Files"), icon: "open_folder", rows: [
+            { h: qsTr("Opening Files") },
+            { t: qsTr("Only allow one VLC window"), key: "one-instance" },
+            { t: qsTr("Apply to files opened from the file manager"), key: "one-instance-when-started-from-file" },
+            { t: qsTr("Add to the queue instead of replacing it"), key: "playlist-enqueue" },
+            { t: qsTr("When opening a folder"), key: "recursive", kind: "choice" },
+            { t: qsTr("Show hidden files"), key: "show-hiddenfiles" },
+            { h: qsTr("Media Library") },
+            { t: qsTr("Use the media library"), key: "media-library" },
+            { t: qsTr("Library folders"), kind: "custom", component: foldersControl }
+        ] },
+        { section: qsTr("System"), title: qsTr("Network"), heading: qsTr("Network Connections & Security"), icon: "open_network", rows: [
+            { h: qsTr("Buffering") },
+            { t: qsTr("Network streams"), key: "network-caching", kind: "text", suffix: " ms" },
+            { t: qsTr("Local files"), key: "file-caching", kind: "text", suffix: " ms" },
+            { t: qsTr("Discs"), key: "disc-caching", kind: "text", suffix: " ms" },
+            { t: qsTr("Live capture"), key: "live-caching", kind: "text", suffix: " ms" },
+            { h: qsTr("Proxy") },
+            { t: qsTr("HTTP proxy"), key: "http-proxy", kind: "text", placeholder: qsTr("System proxy") },
+            { t: qsTr("HTTP proxy password"), key: "http-proxy-pwd", kind: "password" },
+            { h: qsTr("Security") },
+            { t: qsTr("Verify certificates against the system trust store"), key: "gnutls-system-trust" },
+            { t: qsTr("Cipher preference"), key: "gnutls-priorities", kind: "choice" }
+        ] },
+        { section: qsTr("System"), title: qsTr("Performance"), heading: qsTr("Performance Settings"), icon: "performance", rows: [
+            { h: qsTr("Decoding") },
+            { t: qsTr("Hardware-accelerated decoding"), key: "dec-dev", kind: "choice" },
+            { t: qsTr("Skip the H.264 loop filter"), key: "avcodec-skiploopfilter", kind: "choice" },
+            { t: qsTr("Decoding threads"), key: "avcodec-threads", kind: "text" },
+            { h: qsTr("Smooth Playback") },
+            { t: qsTr("Drop frames when the system can't keep up"), key: "drop-late-frames" },
+            { t: qsTr("High process priority"), key: "high-priority" },
+            { h: qsTr("Clock"), adv: true },
+            { t: qsTr("Clock synchronization"), key: "clock-master", kind: "choice", adv: true },
+            { t: qsTr("Clock jitter"), key: "clock-jitter", kind: "text", suffix: " ms", adv: true },
+            { t: qsTr("Clock reference averaging"), key: "cr-average", kind: "text", adv: true }
+        ] },
+        { section: qsTr("System"), title: qsTr("Recording"), heading: qsTr("Recording, Casting & Streaming Out"), icon: "recording", rows: [
+            { h: qsTr("Recording") },
+            { t: qsTr("Save recordings to"), key: "input-record-path", kind: "path" },
+            { t: qsTr("Record without re-encoding when possible"), key: "input-record-native" },
+            { h: qsTr("Casting") },
+            { t: qsTr("Cast quality"), key: "sout-chromecast-conversion-quality", kind: "choice" },
+            { h: qsTr("Streaming") },
+            { t: qsTr("Play locally while streaming"), key: "sout-display" },
+            { t: qsTr("Include audio"), key: "sout-audio" },
+            { t: qsTr("Include video"), key: "sout-video" },
+            { t: qsTr("Include subtitles"), key: "sout-spu" },
+            { t: qsTr("Encoding preset"), key: "sout-x264-preset", kind: "choice" },
+            { t: qsTr("Tuning"), key: "sout-x264-tune", kind: "choice" }
+        ] },
+        { section: qsTr("System"), title: qsTr("Extensions"), heading: qsTr("Extensions & Scripts"), icon: "plugins", rows: [
+            { h: qsTr("Extensions") },
+            { t: qsTr("Installed and available extensions"), kind: "custom", component: extensionsControl },
+            { t: qsTr("Load extensions on startup"), key: "qt-autoload-extensions" }
+        ].concat(Redesign.extensionEntries().map((e) => ({ t: e.name, kind: "custom", component: installedLabel, help: e.path }))) }
+    ]
+
+    readonly property var visibleRows: {
+        if (query !== "") {
+            // search every page, advanced options included
+            const found = []
+            for (const page of pages) {
+                const hits = page.rows.filter((r) => r.t && (r.t + " " + (r.key ?? "")).toLowerCase().includes(query))
+                if (hits.length > 0)
+                    found.push({ h: page.title }, ...hits)
+            }
+            return found
+        }
+        return pages[selectedCategory].rows.filter((r) => showAdvanced || !r.adv)
+    }
+
+    component Combo : Widgets.ComboBoxExt {
+        implicitWidth: VLCStyle.dp(230, VLCStyle.scale)
+        font.pixelSize: VLCStyle.fontSize_normal
+    }
+    component Field : Widgets.TextFieldExt {
+        implicitWidth: VLCStyle.dp(230, VLCStyle.scale)
+        font.pixelSize: VLCStyle.fontSize_normal
+    }
+
+    Component { id: themeControl; Widgets.SegmentedControl {
+        implicitWidth: VLCStyle.dp(230, VLCStyle.scale)
+        model: [{ text: qsTr("Dark"), value: 2 }, { text: qsTr("Light"), value: 1 }, { text: qsTr("System"), value: 0 }]
+        value: MainCtx.colorScheme.currentIndex
+        onActivated: (index) => MainCtx.colorScheme.currentIndex = index
+    } }
+    Component { id: accentControl; RowLayout {
+        spacing: VLCStyle.dp(6, VLCStyle.scale)
+        Repeater {
+            model: MainCtx.accentColors
+            T.AbstractButton {
+                required property var modelData
+                required property int index
+                implicitWidth: VLCStyle.dp(20, VLCStyle.scale)
+                implicitHeight: implicitWidth
+                hoverEnabled: true
+                activeFocusOnTab: true
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: modelData.name
+                T.ToolTip.visible: hovered
+                T.ToolTip.text: modelData.name
+                background: Rectangle {
+                    radius: VLCStyle.dp(3, VLCStyle.scale)
+                    color: modelData.hex
+                    border.width: MainCtx.accentColorIndex === index || visualFocus ? 2 : 0
+                    border.color: theme.fg.primary
+                }
+                onClicked: MainCtx.accentColorIndex = index
+            }
+        }
+    } }
+    Component { id: scaleControl; Widgets.BarSlider {
+        implicitWidth: VLCStyle.dp(230, VLCStyle.scale)
+        from: 0.5; to: 2; origin: 1; stepSize: 0.1
+        labels: ["0.5x", "2x"]
+        value: MainCtx.getIntfUserScaleFactor()
+        onPressedChanged: if (!pressed) MainCtx.setIntfUserScaleFactor(value)
+    } }
+    component Toggle : Widgets.SwitchExt { Accessible.name: parent?.row?.t ?? "" }
+    Component { id: pinControl; Toggle { checked: MainCtx.pinVideoControls; onToggled: MainCtx.pinVideoControls = checked } }
+    Component { id: timelineControl; Toggle { checked: Redesign.subTimelineEnabled; onToggled: Redesign.subTimelineEnabled = checked } }
+    Component { id: waveformControl; Toggle { checked: Redesign.waveformEnabled; onToggled: Redesign.waveformEnabled = checked } }
+    Component { id: metadataControl; Toggle { checked: Redesign.showMetadataInPlayer; onToggled: Redesign.showMetadataInPlayer = checked } }
+    Component { id: osdControl; Toggle { checked: Redesign.shortcutOsdEnabled; onToggled: Redesign.shortcutOsdEnabled = checked } }
+    Component { id: topFullscreenControl; Toggle {
+        checked: Redesign.getUiSetting("showTopFullscreen", true).toString() === "true"
+        onToggled: Redesign.setUiSetting("showTopFullscreen", checked)
+    } }
+    Component { id: onboardingControl; Widgets.PanelButton { text: qsTr("Show"); onClicked: { root.close(); MainCtx.firstrunOpen = true } } }
+    Component { id: classicControl; Widgets.PanelButton { text: qsTr("Open"); onClicked: { root.close(); Redesign.openClassicPreferences() } } }
+    Component { id: resetControl; Widgets.PanelButton {
+        property bool armed: false
+        text: armed ? qsTr("Click again to reset") : qsTr("Reset")
+        onClicked: {
+            if (armed) {
+                Redesign.resetPreferences()
+                root.revision++
+            }
+            armed = !armed
+        }
+        onHoveredChanged: if (!hovered) armed = false
+    } }
+    Component { id: customizeControl; Widgets.PanelButton { text: qsTr("Customize Player"); onClicked: { root.close(); Redesign.openCustomizePlayer() } } }
+    Component { id: shortcutsControl; Widgets.PanelButton { text: qsTr("Edit Keyboard Shortcuts"); onClicked: { root.close(); Redesign.openKeyboardShortcuts() } } }
+    Component { id: audioEffectsControl; Widgets.PanelButton { text: qsTr("Open Effects"); onClicked: { root.close(); MainCtx.quickPrefsTab = 2; MainCtx.quickPrefsVisible = true } } }
+    Component { id: extensionsControl; Widgets.PanelButton { text: qsTr("Find more extensions"); onClicked: { root.close(); Redesign.openVlcExtensionDialog() } } }
+    Component { id: installedLabel; T.Label { text: qsTr("Installed"); color: theme.fg.secondary; font.pixelSize: VLCStyle.fontSize_normal } }
+    Component { id: foldersControl; Widgets.PanelButton {
+        text: qsTr("Add folder")
+        onClicked: {
+            const folder = Redesign.browseDirectory(qsTr("Add a folder to the library"))
+            if (folder !== "")
+                Redesign.addMediaLibraryFolder(folder)
+        }
+    } }
+
+    // Generic controls: `row` is the page row, provided by the Loader
+    Component { id: boolControl; Widgets.SwitchExt {
+        readonly property var row: parent?.row ?? ({})
+        Accessible.name: row.t
+        checked: { void(root.revision); return Redesign.getConfigBool(row.key) }
+        onToggled: { Redesign.setConfigBool(row.key, checked, row.live ?? ""); root.revision++ }
+    } }
+    Component { id: choiceControl; Combo {
+        readonly property var row: parent?.row ?? ({})
+        readonly property var choices: row.kind === "module" ? Redesign.getModuleChoices(row.cap) : (row.choices ?? Redesign.getConfigChoices(row.key))
+        readonly property bool numeric: choices.length > 0 && typeof choices[0].value === "number"
+        Accessible.name: row.t
+        model: choices
+        textRole: "text"
+        currentIndex: {
+            void(root.revision)
+            const current = numeric ? Redesign.getConfigInt(row.key) : Redesign.getConfigString(row.key)
+            return choices.findIndex((c) => c.value === current)
+        }
+        onActivated: (index) => {
+            if (numeric)
+                Redesign.setConfigInt(row.key, choices[index].value, row.live ?? "")
+            else
+                Redesign.setConfigString(row.key, choices[index].value, row.live ?? "")
+            root.revision++
+        }
+    } }
+    Component { id: textControl; RowLayout {
+        id: textRow
+        readonly property var row: parent?.row ?? ({})
+        function setPath(path) { Redesign.setConfigString(row.key, path); root.revision++ }
+
+        Field {
+            readonly property string display: { void(root.revision); return Redesign.getConfigText(textRow.row.key) }
+            Layout.preferredWidth: VLCStyle.dp(textRow.row.kind === "path" ? 160 : 230, VLCStyle.scale)
+            Accessible.name: textRow.row.t
+            echoMode: textRow.row.kind === "password" ? TextInput.Password : TextInput.Normal
+            placeholderText: textRow.row.placeholder ?? ""
+            text: display
+            onEditingFinished: if (text !== display) { Redesign.setConfigText(textRow.row.key, text); root.revision++ }
+        }
+        T.Label {
+            visible: text !== ""
+            text: textRow.row.suffix ?? ""
+            color: theme.fg.secondary
+            font.pixelSize: VLCStyle.fontSize_normal
+        }
+        Widgets.PanelButton {
+            visible: textRow.row.kind === "path"
+            text: qsTr("Browse")
+            onClicked: {
+                const folder = Redesign.browseDirectory(textRow.row.t, Redesign.getConfigString(textRow.row.key))
+                if (folder !== "")
+                    textRow.setPath(folder)
+            }
+        }
+    } }
+    Component { id: rangeControl; RowLayout {
+        id: rangeRow
+        readonly property var row: parent?.row ?? ({})
+        readonly property real factor: row.factor ?? 1
+        spacing: VLCStyle.dp(8, VLCStyle.scale)
+
+        T.Label {
+            text: Number(slider.value.toFixed(2)) + (rangeRow.row.suffix ?? "")
+            color: theme.fg.secondary
+            font.pixelSize: VLCStyle.fontSize_normal
+        }
+        Widgets.BarSlider {
+            id: slider
+            Layout.preferredWidth: VLCStyle.dp(160, VLCStyle.scale)
+            Accessible.name: rangeRow.row.t
+            from: rangeRow.row.from
+            to: rangeRow.row.to
+            stepSize: rangeRow.row.step
+            value: { void(root.revision); return parseFloat(Redesign.getConfigText(rangeRow.row.key)) / rangeRow.factor }
+            onMoved: {
+                if (rangeRow.row.key === "sub-text-scale")
+                    Redesign.setSubtitleScale(Math.round(value))
+                else
+                    Redesign.setConfigText(rangeRow.row.key, String(value * rangeRow.factor))
+            }
+        }
+    } }
+    Component { id: colorControl; RowLayout {
+        id: colorRow
+        readonly property var row: parent?.row ?? ({})
+        readonly property string hex: { void(root.revision); return "#" + Redesign.getConfigInt(row.key).toString(16).padStart(6, "0").toUpperCase() }
+
+        Field {
+            Layout.preferredWidth: VLCStyle.dp(200, VLCStyle.scale)
+            Accessible.name: colorRow.row.t
+            validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+            text: colorRow.hex
+            onEditingFinished: { Redesign.setConfigInt(colorRow.row.key, parseInt(text.slice(1), 16)); root.revision++ }
+        }
+        Rectangle {
+            Layout.preferredWidth: VLCStyle.dp(22, VLCStyle.scale)
+            Layout.preferredHeight: VLCStyle.dp(22, VLCStyle.scale)
+            radius: VLCStyle.dp(3, VLCStyle.scale)
+            color: colorRow.hex
+            border.color: theme.border
+        }
+    } }
+
+    function controlFor(row) {
+        switch (row.kind) {
+        case "custom": return row.component
+        case "choice":
+        case "module": return choiceControl
+        case "text":
+        case "password":
+        case "path": return textControl
+        case "range": return rangeControl
+        case "color": return colorControl
+        default: return boolControl
+        }
+    }
+
+    // CloseOnEscape is not enough: text fields consume the key
     Shortcut {
         sequence: "Escape"
-        context: Qt.WindowShortcut
-        enabled: root.visible
+        enabled: root.opened
         onActivated: root.close()
     }
 
-    function openCategory(idx) {
-        selectedCategory = Math.max(0, Math.min(idx, categories.length - 1))
-        searchQuery = ""
-        searchField.text = ""
-        rev += 1
-        open()
-        forceActiveFocus()
-    }
-
-    function matchesSearch(title, subtitle) {
-        const q = searchQuery.trim().toLowerCase()
-        if (q === "")
-            return true
-        return String(title).toLowerCase().indexOf(q) !== -1
-            || String(subtitle).toLowerCase().indexOf(q) !== -1
-    }
-
-    component InfoBadge : T.Button {
-        property string tip: ""
-        visible: tip !== ""
-        implicitWidth: VLCStyle.dp(18, VLCStyle.scale)
-        implicitHeight: VLCStyle.dp(18, VLCStyle.scale)
-        padding: 0
-        hoverEnabled: true
-        T.ToolTip.visible: hovered
-        T.ToolTip.delay: 150
-        T.ToolTip.text: tip
-        background: Rectangle {
-            radius: 9
-            color: parent.hovered ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.28)
-                                  : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.08))
-        }
-        contentItem: T.Label {
-            text: "i"
-            color: theme.fg.secondary
-            font.pixelSize: VLCStyle.dp(10, VLCStyle.scale)
-            font.weight: Font.Bold
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-    }
-
-    component SettingRow : Rectangle {
-        id: sRow
-        property string title: ""
-        property string subtitle: ""
-        property string infoTip: ""
-        default property alias controlContent: controlSlot.data
-
-        visible: root.matchesSearch(title, subtitle) || root.matchesSearch(root.categories[root.selectedCategory].title, "")
-        Layout.fillWidth: true
-        implicitHeight: Math.max(VLCStyle.dp(54, VLCStyle.scale), innerRow.implicitHeight + VLCStyle.dp(18, VLCStyle.scale))
-        radius: VLCStyle.card_radius
-        color: theme.palette.isDark ? "#19191C" : "#EFEFF3"
-        border.width: 1
-        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.07)
-
-        RowLayout {
-            id: innerRow
-            anchors.fill: parent
-            anchors.leftMargin: VLCStyle.dp(14, VLCStyle.scale)
-            anchors.rightMargin: VLCStyle.dp(14, VLCStyle.scale)
-            anchors.topMargin: VLCStyle.dp(8, VLCStyle.scale)
-            anchors.bottomMargin: VLCStyle.dp(8, VLCStyle.scale)
-            spacing: VLCStyle.dp(12, VLCStyle.scale)
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-
-                RowLayout {
-                    spacing: VLCStyle.dp(6, VLCStyle.scale)
-                    T.Label {
-                        text: sRow.title
-                        color: theme.fg.primary
-                        font.pixelSize: VLCStyle.fontSize_normal
-                        font.weight: Font.Medium
-                    }
-                    InfoBadge { tip: sRow.infoTip }
-                }
-
-                T.Label {
-                    visible: sRow.subtitle !== ""
-                    Layout.fillWidth: true
-                    text: sRow.subtitle
-                    color: theme.fg.secondary
-                    font.pixelSize: VLCStyle.fontSize_small
-                    wrapMode: Text.WordWrap
-                }
-            }
-
-            RowLayout {
-                id: controlSlot
-                spacing: VLCStyle.dp(8, VLCStyle.scale)
-            }
-        }
-    }
-
-    component ConfigSwitchRow : SettingRow {
-        id: switchRow
-        property string configKey: ""
-        property bool fallback: false
-        property bool valueState: { void(root.rev); return Redesign.getConfigBool(configKey, fallback) }
-        Widgets.SwitchExt {
-            checked: switchRow.valueState
-            onToggled: {
-                Redesign.setConfigBool(switchRow.configKey, checked)
-                root.rev += 1
-            }
-        }
-    }
-
-    component ConfigComboRow : SettingRow {
-        id: comboRow
-        property string configKey: ""
-        property var choices: []
-        property string strFallback: ""
-        property bool isInt: false
-        Widgets.ComboBoxExt {
-            implicitWidth: VLCStyle.dp(200, VLCStyle.scale)
-            model: comboRow.choices
-            textRole: "text"
-            currentIndex: {
-                void(root.rev)
-                const cur = comboRow.isInt
-                            ? String(Redesign.getConfigInt(comboRow.configKey, parseInt(comboRow.strFallback || "0")))
-                            : Redesign.getConfigString(comboRow.configKey, comboRow.strFallback)
-                const list = comboRow.choices || []
-                for (let i = 0; i < list.length; ++i) {
-                    if (String(list[i].value) === cur)
-                        return i
-                }
-                return 0
-            }
-            onActivated: (idx) => {
-                const list = comboRow.choices || []
-                if (idx >= 0 && idx < list.length) {
-                    if (comboRow.isInt)
-                        Redesign.setConfigInt(comboRow.configKey, Number(list[idx].value))
-                    else
-                        Redesign.setConfigString(comboRow.configKey, String(list[idx].value))
-                    root.rev += 1
-                }
-            }
-        }
-    }
-
-    T.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.68) }
+    T.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.6) }
 
     background: Rectangle {
         radius: VLCStyle.dialog_radius
-        color: theme.palette.isDark ? "#111113" : "#F8F8FA"
+        color: theme.bg.primary
         border.width: 1
-        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
+        border.color: theme.border
     }
 
-    contentItem: RowLayout {
+    contentItem: ColumnLayout {
         spacing: 0
 
-        // LEFT NAVIGATION RAIL (13 Categorized Tabs + Inline Search)
-        Item {
-            Layout.preferredWidth: VLCStyle.dp(236, VLCStyle.scale)
-            Layout.fillHeight: true
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.margins: VLCStyle.dp(8, VLCStyle.scale)
+            spacing: VLCStyle.dp(16, VLCStyle.scale)
 
-            Rectangle {
-                anchors.fill: parent
-                radius: VLCStyle.dialog_radius
-                color: theme.palette.isDark ? "#151518" : "#EFEFF4"
+            Widgets.TextFieldExt {
+                id: searchField
+                Layout.preferredWidth: VLCStyle.dp(164, VLCStyle.scale)
+                focus: true
+                placeholderText: qsTr("Search")
+                font.pixelSize: VLCStyle.fontSize_normal
+                Accessible.name: qsTr("Search settings")
             }
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: VLCStyle.dp(12, VLCStyle.scale)
-                spacing: VLCStyle.dp(8, VLCStyle.scale)
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: VLCStyle.dp(8, VLCStyle.scale)
-
-                    Image {
-                        Layout.preferredWidth: VLCStyle.dp(18, VLCStyle.scale)
-                        Layout.preferredHeight: VLCStyle.dp(18, VLCStyle.scale)
-                        sourceSize: Qt.size(width * 2, height * 2)
-                        source: SVGColorImage.colorize("qrc:///twotone/settings.svg")
-                                    .color1(theme.fg.primary)
-                                    .accent(theme.accent)
-                                    .uri()
-                    }
-                    T.Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Settings")
-                        color: theme.fg.primary
-                        font.pixelSize: VLCStyle.fontSize_large
-                        font.weight: Font.DemiBold
-                    }
-                }
-
-                Widgets.TextFieldExt {
-                    id: searchField
-                    Layout.fillWidth: true
-                    implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-                    radius: VLCStyle.button_radius
-                    placeholderText: qsTr("Search settings...")
-                    onTextChanged: root.searchQuery = text
-                }
-
-                ListView {
-                    id: catList
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    spacing: VLCStyle.dp(2, VLCStyle.scale)
-                    model: root.categories
-
-                    delegate: Item {
-                        required property var modelData
-                        required property int index
-                        width: catList.width
-                        implicitHeight: catDelegateCol.implicitHeight
-                        height: implicitHeight
-
-                        readonly property bool showHeader: index === 0
-                                                           || root.categories[index - 1].section !== modelData.section
-
-                        ColumnLayout {
-                            id: catDelegateCol
-                            width: parent.width
-                            spacing: 2
-
-                            T.Label {
-                                visible: showHeader
-                                Layout.topMargin: index === 0 ? 4 : 10
-                                Layout.leftMargin: VLCStyle.dp(8, VLCStyle.scale)
-                                Layout.bottomMargin: 2
-                                text: modelData.section.toUpperCase()
-                                color: theme.fg.secondary
-                                font.pixelSize: VLCStyle.dp(10, VLCStyle.scale)
-                                font.weight: Font.Bold
-                            }
-
-                            T.Button {
-                                Layout.fillWidth: true
-                                implicitHeight: VLCStyle.dp(32, VLCStyle.scale)
-                                leftPadding: VLCStyle.dp(10, VLCStyle.scale)
-                                padding: 0
-                                hoverEnabled: true
-                                readonly property bool sel: root.selectedCategory === modelData.idx
-
-                                background: Rectangle {
-                                    radius: VLCStyle.button_radius
-                                    color: parent.sel
-                                           ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2)
-                                           : (parent.hovered ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.05)) : "transparent")
-                                    border.width: parent.sel ? 1 : 0
-                                    border.color: parent.sel ? theme.accent : "transparent"
-                                }
-
-                                contentItem: T.Label {
-                                    text: modelData.title
-                                    color: parent.sel ? theme.accent : theme.fg.primary
-                                    font.pixelSize: VLCStyle.fontSize_small
-                                    font.weight: parent.sel ? Font.DemiBold : Font.Normal
-                                    verticalAlignment: Text.AlignVCenter
-                                    elide: Text.ElideRight
-                                }
-
-                                onClicked: root.selectedCategory = modelData.idx
-                            }
-                        }
-                    }
-                }
+            T.Label {
+                Layout.fillWidth: true
+                text: root.query !== "" ? qsTr("Search results") : root.pages[root.selectedCategory].heading
+                color: theme.fg.primary
+                font.pixelSize: VLCStyle.fontSize_large
+            }
+            Widgets.IconToolButton {
+                text: VLCIcons.close
+                description: qsTr("Close")
+                onClicked: root.close()
             }
         }
 
-        // Divider
-        Rectangle {
-            Layout.preferredWidth: 1
-            Layout.fillHeight: true
-            color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
-        }
-
-        // RIGHT SETTINGS PANE
-        ColumnLayout {
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: VLCStyle.dp(18, VLCStyle.scale)
-            spacing: VLCStyle.dp(12, VLCStyle.scale)
+            spacing: 0
 
-            RowLayout {
-                Layout.fillWidth: true
-                T.Label {
-                    Layout.fillWidth: true
-                    text: root.categories[root.selectedCategory].title
-                    color: theme.fg.primary
-                    font.pixelSize: VLCStyle.fontSize_xxlarge
-                    font.weight: Font.DemiBold
-                }
-
-                T.Button {
-                    implicitWidth: VLCStyle.dp(28, VLCStyle.scale)
-                    implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
-                    padding: 0
-                    hoverEnabled: true
-                    background: Rectangle { radius: VLCStyle.button_radius; color: parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent" }
-                    contentItem: Widgets.IconLabel { text: VLCIcons.close; color: theme.fg.secondary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    onClicked: root.close()
-                }
-            }
-
-            Controls.ScrollView {
-                Layout.fillWidth: true
+            Rectangle {
+                Layout.preferredWidth: VLCStyle.dp(180, VLCStyle.scale)
                 Layout.fillHeight: true
-                clip: true
-                contentWidth: availableWidth
+                color: theme.bg.secondary
+                bottomLeftRadius: VLCStyle.dialog_radius
 
-                StackLayout {
-                    width: parent.width
-                    currentIndex: root.selectedCategory
+                ListView {
+                    id: categories
+                    anchors.fill: parent
+                    anchors.margins: VLCStyle.dp(8, VLCStyle.scale)
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: root.pages
 
-                    // 0: INTERFACE
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
+                    delegate: Column {
+                        id: category
+                        required property var modelData
+                        required property int index
+                        width: ListView.view.width
 
-                        SettingRow {
-                            title: qsTr("Theme Appearance")
-                            subtitle: qsTr("Switch between Dark, Light, or follow your OS theme")
-                            RowLayout {
-                                spacing: VLCStyle.dp(6, VLCStyle.scale)
-                                Repeater {
-                                    model: [
-                                        { label: qsTr("Dark"), idx: 2 },
-                                        { label: qsTr("Light"), idx: 1 },
-                                        { label: qsTr("System"), idx: 0 }
-                                    ]
-                                    T.Button {
-                                        required property var modelData
-                                        padding: 0
-                                        leftPadding: VLCStyle.dp(12, VLCStyle.scale)
-                                        rightPadding: VLCStyle.dp(12, VLCStyle.scale)
-                                        implicitWidth: Math.max(VLCStyle.dp(56, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
-                                        implicitHeight: VLCStyle.dp(30, VLCStyle.scale)
-                                        readonly property bool sel: MainCtx.colorScheme.currentIndex === modelData.idx
-                                        background: Rectangle {
-                                            radius: VLCStyle.button_radius
-                                            color: parent.sel ? theme.accent : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.07))
-                                        }
-                                        contentItem: T.Label {
-                                            text: modelData.label
-                                            color: parent.sel ? "#FFFFFF" : theme.fg.primary
-                                            font.pixelSize: VLCStyle.fontSize_small
-                                            font.weight: parent.sel ? Font.DemiBold : Font.Normal
-                                            horizontalAlignment: Text.AlignHCenter
-                                            verticalAlignment: Text.AlignVCenter
-                                        }
-                                        onClicked: MainCtx.colorScheme.currentIndex = modelData.idx
-                                    }
-                                }
+                        T.Label {
+                            visible: category.index === 0 || root.pages[category.index - 1].section !== category.modelData.section
+                            topPadding: VLCStyle.dp(category.index === 0 ? 2 : 10, VLCStyle.scale)
+                            bottomPadding: VLCStyle.dp(4, VLCStyle.scale)
+                            leftPadding: VLCStyle.dp(8, VLCStyle.scale)
+                            text: category.modelData.section
+                            color: theme.fg.secondary
+                            font.pixelSize: VLCStyle.fontSize_small
+                        }
+
+                        T.AbstractButton {
+                            id: entry
+                            width: parent.width
+                            height: VLCStyle.dp(30, VLCStyle.scale)
+                            hoverEnabled: true
+                            activeFocusOnTab: true
+                            checked: root.query === "" && root.selectedCategory === category.index
+                            Accessible.role: Accessible.PageTab
+                            Accessible.name: category.modelData.title
+                            onClicked: { searchField.clear(); root.selectCategory(category.index) }
+
+                            background: Rectangle {
+                                radius: VLCStyle.button_radius
+                                color: Qt.alpha(theme.fg.primary, entry.checked ? 0.1 : entry.hovered ? 0.05 : 0.0)
+                                border.width: entry.visualFocus ? 1 : 0
+                                border.color: theme.visualFocus
                             }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Accent Color")
-                            subtitle: qsTr("Personalize play buttons, progress bar, active tabs, and focus rings")
-                            RowLayout {
-                                spacing: VLCStyle.dp(6, VLCStyle.scale)
-                                Repeater {
-                                    model: MainCtx.accentColors
-                                    T.Button {
-                                        required property var modelData
-                                        required property int index
-                                        implicitWidth: VLCStyle.dp(24, VLCStyle.scale)
-                                        implicitHeight: VLCStyle.dp(24, VLCStyle.scale)
-                                        padding: 0
-                                        T.ToolTip.visible: hovered
-                                        T.ToolTip.text: modelData.name
-                                        background: Rectangle {
-                                            radius: width / 2
-                                            color: modelData.hex
-                                            border.width: MainCtx.accentColorIndex === index ? 3 : 1
-                                            border.color: MainCtx.accentColorIndex === index ? "#FFFFFF" : Qt.rgba(0, 0, 0, 0.25)
-                                        }
-                                        onClicked: MainCtx.accentColorIndex = index
-                                    }
-                                }
-                            }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Player Controls Layout & Customization")
-                            subtitle: qsTr("Rearrange buttons or manage Profiles via Drag & Drop")
-                            Widgets.ButtonExt {
-                                text: qsTr("Customize Player...")
-                                onClicked: { root.close(); Redesign.openCustomizePlayer() }
-                            }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Shortcut OSD Feedback")
-                            subtitle: qsTr("Show pressed shortcut hints in top-right corner during playback")
-                            Widgets.SwitchExt { checked: Redesign.shortcutOsdEnabled; onToggled: Redesign.shortcutOsdEnabled = checked }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Show Track Metadata in Player")
-                            subtitle: qsTr("Display title and artist/album beneath artwork in Audio Player")
-                            Widgets.SwitchExt { checked: Redesign.showMetadataInPlayer; onToggled: Redesign.showMetadataInPlayer = checked }
-                        }
-
-                        Widgets.ButtonExt {
-                            text: (root.showAdvancedInterface ? "\u25BC " : "\u25B6 ") + qsTr("Advanced Options")
-                            onClicked: root.showAdvancedInterface = !root.showAdvancedInterface
-                        }
-
-                        ColumnLayout {
-                            visible: root.showAdvancedInterface
-                            Layout.fillWidth: true
-                            spacing: VLCStyle.dp(8, VLCStyle.scale)
-
-                            SettingRow {
-                                title: qsTr("Pin Bottom Control Bar")
-                                subtitle: qsTr("Keep player controls docked cleanly below the video surface")
-                                Widgets.SwitchExt { checked: MainCtx.pinVideoControls; onToggled: MainCtx.pinVideoControls = checked }
-                            }
-
-                            SettingRow {
-                                title: qsTr("Show Fullscreen Button in Top Window Bar")
-                                subtitle: qsTr("Render an extra fullscreen shortcut between Maximize and Close")
-                                Widgets.SwitchExt {
-                                    checked: { void(root.rev); return Boolean(Redesign.getUiSetting("showTopFullscreen", true)) }
-                                    onToggled: { Redesign.setUiSetting("showTopFullscreen", checked); root.rev += 1 }
-                                }
-                            }
-
-                            ConfigSwitchRow {
-                                title: qsTr("System Window Titlebar (Disable Custom Header)")
-                                subtitle: qsTr("Use native OS borders instead of VLC's sleek Client Side Decorations")
-                                configKey: "qt-titlebar"
-                                fallback: false
-                            }
-                        }
-                    }
-
-                    // 1: HOTKEYS
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        SettingRow {
-                            title: qsTr("Keyboard Shortcuts & Global Hotkeys")
-                            subtitle: qsTr("Search, remap, or clear playback and window shortcuts")
-                            T.Button {
-                                padding: 0
-                                leftPadding: VLCStyle.dp(14, VLCStyle.scale)
-                                rightPadding: VLCStyle.dp(14, VLCStyle.scale)
-                                implicitWidth: implicitContentWidth + leftPadding + rightPadding
-                                implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-                                background: Rectangle { radius: VLCStyle.button_radius; color: theme.accent }
-                                contentItem: T.Label { text: qsTr("Open Keyboard Shortcuts..."); color: "#FFFFFF"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                                onClicked: { root.close(); Redesign.openKeyboardShortcuts() }
-                            }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Enable Global Application Hotkeys")
-                            subtitle: qsTr("Respond to window-wide VLC shortcuts outside text inputs")
-                            Widgets.SwitchExt { checked: MainCtx.useGlobalShortcuts; onToggled: MainCtx.useGlobalShortcuts = checked }
-                        }
-                    }
-
-                    // 2: PLAYBACK
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        SettingRow {
-                            title: qsTr("Subtitle Cue Timeline Markers on Seekbar")
-                            subtitle: qsTr("Highlight spoken dialogue intervals on the progress bar")
-                            infoTip: qsTr("Reads loaded SRT/VTT subtitles locally and draws subtle timeline ticks above the seekbar.")
-                            Widgets.SwitchExt { checked: Redesign.subTimelineEnabled; onToggled: Redesign.subTimelineEnabled = checked }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Audio Waveform Seekbar")
-                            subtitle: qsTr("Display interactive acoustic waveform bars instead of flat track bar for music")
-                            Widgets.SwitchExt { checked: Redesign.waveformEnabled; onToggled: Redesign.waveformEnabled = checked }
-                        }
-
-                        ConfigComboRow {
-                            title: qsTr("Continue Playback Prompt")
-                            subtitle: qsTr("Control resume behavior when opening partially watched media")
-                            configKey: "qt-continue"
-                            choices: Redesign.getConfigChoices("qt-continue")
-                            strFallback: "1"
-                            isInt: true
-                        }
-
-                        ConfigSwitchRow {
-                            title: qsTr("Pause on Last Frame of Video")
-                            subtitle: qsTr("Hold final video frame instead of immediately returning to Library")
-                            configKey: "play-and-pause"
-                        }
-                    }
-
-                    // 3: VIDEO
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        ConfigComboRow {
-                            title: qsTr("Video Output Module")
-                            subtitle: qsTr("Backend renderer used for video compositing and GPU scaling")
-                            infoTip: qsTr("Automatic uses Direct3D11 on Windows for best HDR and power efficiency.")
-                            configKey: "vout"
-                            choices: Redesign.getModuleChoices("vout display")
-                        }
-
-                        ConfigComboRow {
-                            title: qsTr("Deinterlacing Mode")
-                            configKey: "deinterlace"
-                            isInt: true
-                            choices: Redesign.getConfigChoices("deinterlace")
-                            strFallback: "-1"
-                        }
-
-                        ConfigSwitchRow {
-                            title: qsTr("Always on Top During Playback")
-                            configKey: "video-on-top"
-                        }
-
-                        SettingRow {
-                            title: qsTr("Video Snapshots Format")
-                            subtitle: qsTr("Image format used when taking frames with Shift+S or Quick Preferences")
-                            Widgets.ComboBoxExt {
-                                model: ["png", "jpg", "tiff"]
-                                currentIndex: Math.max(0, ["png", "jpg", "tiff"].indexOf(Redesign.getConfigString("snapshot-format", "png")))
-                                onActivated: (idx) => Redesign.setConfigString("snapshot-format", ["png", "jpg", "tiff"][idx])
-                            }
-                        }
-                    }
-
-                    // 4: AUDIO
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        ConfigComboRow {
-                            title: qsTr("Audio Output Module")
-                            subtitle: qsTr("Audio driver backend (WASAPI, DirectSound, MMDevice)")
-                            configKey: "aout"
-                            choices: Redesign.getModuleChoices("audio output")
-                        }
-
-                        SettingRow {
-                            title: qsTr("Test Audio Output")
-                            subtitle: qsTr("Preview active equalizer & speaker output routing")
-                            Widgets.ButtonExt {
-                                text: qsTr("Open Audio Quick Prefs")
-                                onClicked: { root.close(); MainCtx.quickPrefsTab = 2; MainCtx.quickPrefsVisible = true }
-                            }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Enable Audio Equalizer")
-                            Widgets.SwitchExt {
-                                checked: { void(root.rev); return Redesign.isAudioFilterEnabled("equalizer") }
-                                onToggled: { Redesign.setAudioFilterEnabled("equalizer", checked); root.rev += 1 }
-                            }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Equalizer Preset")
-                            Widgets.ComboBoxExt {
-                                implicitWidth: VLCStyle.dp(200, VLCStyle.scale)
-                                model: Redesign.eqPresets()
-                                textRole: "name"
-                                currentIndex: Redesign.currentEqPresetIndex()
-                                onActivated: (idx) => { Redesign.applyEqPreset(idx); root.rev += 1 }
-                            }
-                        }
-
-                        ConfigComboRow {
-                            title: qsTr("ReplayGain Normalization Mode")
-                            subtitle: qsTr("Balance loudness consistently across albums or tracks")
-                            configKey: "audio-replay-gain-mode"
-                            choices: Redesign.getConfigChoices("audio-replay-gain-mode")
-                            strFallback: "none"
-                        }
-                    }
-
-                    // 5: SUBTITLES & OSD
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        ConfigSwitchRow {
-                            title: qsTr("On-Screen Display (OSD)")
-                            subtitle: qsTr("Render clean overlay status text over video playback")
-                            configKey: "osd"
-                            fallback: true
-                        }
-
-                        SettingRow {
-                            title: qsTr("Subtitle Auto-Detection Strictness")
-                            subtitle: qsTr("Choose how loosely VLC matches .srt/.ass filenames in the same folder")
-                            infoTip: qsTr("Replaces cryptic numbers (0-4) with clear matching rules for local subtitle auto-loading.")
-                            Widgets.ComboBoxExt {
-                                implicitWidth: VLCStyle.dp(230, VLCStyle.scale)
-                                model: [
-                                    qsTr("0 - Disabled (manual only)"),
-                                    qsTr("1 - Exact video filename"),
-                                    qsTr("2 - Video name contained in subtitle"),
-                                    qsTr("3 - Matching movie title / words"),
-                                    qsTr("4 - Any subtitle in folder")
-                                ]
-                                currentIndex: Math.max(0, Math.min(4, Redesign.getConfigInt("sub-autodetect-fuzzy", 3)))
-                                onActivated: (idx) => Redesign.setConfigInt("sub-autodetect-fuzzy", idx)
-                            }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Font Size (Relative vs Pixels)")
-                            subtitle: qsTr("Relative scales automatically with window resolution")
-                            RowLayout {
-                                spacing: VLCStyle.dp(6, VLCStyle.scale)
-                                Widgets.ButtonExt {
-                                    text: qsTr("Default (16)")
-                                    onClicked: { Redesign.setConfigInt("freetype-rel-fontsize", 16); Redesign.setConfigInt("freetype-fontsize", 0); root.rev += 1 }
-                                }
-                                Widgets.ButtonExt {
-                                    text: qsTr("Larger (12)")
-                                    onClicked: { Redesign.setConfigInt("freetype-rel-fontsize", 12); Redesign.setConfigInt("freetype-fontsize", 0); root.rev += 1 }
-                                }
-                            }
-                        }
-
-                        Widgets.ButtonExt {
-                            text: (root.showAdvancedSubtitles ? "\u25BC " : "\u25B6 ") + qsTr("Advanced Options")
-                            onClicked: root.showAdvancedSubtitles = !root.showAdvancedSubtitles
-                        }
-
-                        ColumnLayout {
-                            visible: root.showAdvancedSubtitles
-                            Layout.fillWidth: true
-                            spacing: VLCStyle.dp(8, VLCStyle.scale)
-
-                            ConfigComboRow {
-                                title: qsTr("Subtitle Text Encoding")
-                                configKey: "subsdec-encoding"
-                                choices: Redesign.getConfigChoices("subsdec-encoding")
-                            }
-
-                            SettingRow {
-                                title: qsTr("Batch Subtitle Pairing Manager")
-                                subtitle: qsTr("Pair folders of videos or search OpenSubtitles interactively")
-                                Widgets.ButtonExt {
-                                    text: qsTr("Open Batch Subtitles...")
-                                    onClicked: { root.close(); Redesign.openSubtitlesBatchDialog(1) }
-                                }
-                            }
-                        }
-                    }
-
-                    // 6: MEDIA LIBRARY
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        SettingRow {
-                            title: qsTr("Manage Monitored Folders")
-                            subtitle: qsTr("Add folders to VLC's Media Library database")
-                            Widgets.ButtonExt {
-                                text: qsTr("Add Library Folder...")
-                                onClicked: {
-                                    const dir = Redesign.browseDirectory(qsTr("Add Media Folder"), "")
-                                    if (dir !== "")
-                                        Redesign.addMediaLibraryFolder(dir)
-                                }
-                            }
-                        }
-
-                        ConfigSwitchRow {
-                            title: qsTr("Save Recently Played Media")
-                            subtitle: qsTr("Keep history for Continue Watching & Listen Again shelves")
-                            configKey: "save-recentplay"
-                            fallback: true
-                        }
-                    }
-
-                    // 7: STREAM / NETWORK
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        SettingRow {
-                            title: qsTr("Network Caching Buffer")
-                            subtitle: qsTr("Increase if remote streams stutter on slow networks (default 1000 ms)")
-                            infoTip: qsTr("Controls how many milliseconds of audio/video frames VLC buffers ahead from HTTP/RTSP/HLS sources.")
-                            RowLayout {
-                                Controls.Slider {
-                                    from: 100; to: 5000; stepSize: 100
-                                    value: Redesign.getConfigInt("network-caching", 1000)
-                                    onMoved: Redesign.setConfigInt("network-caching", Math.round(value))
+                            contentItem: RowLayout {
+                                spacing: VLCStyle.dp(10, VLCStyle.scale)
+                                Image {
+                                    Layout.leftMargin: VLCStyle.dp(8, VLCStyle.scale)
+                                    Layout.preferredWidth: VLCStyle.dp(16, VLCStyle.scale)
+                                    Layout.preferredHeight: VLCStyle.dp(16, VLCStyle.scale)
+                                    sourceSize: Qt.size(width * 2, height * 2)
+                                    readonly property color opaque: entry.checked ? theme.accent : Qt.tint(theme.bg.primary, theme.fg.secondary)
+                                    source: SVGColorImage.colorize("qrc:///twotone/" + category.modelData.icon + ".svg")
+                                                .color1(opaque).accent(opaque).uri()
                                 }
                                 T.Label {
-                                    text: Redesign.getConfigInt("network-caching", 1000) + " ms"
-                                    color: theme.fg.primary
+                                    Layout.fillWidth: true
+                                    text: category.modelData.title
+                                    color: entry.checked ? theme.fg.primary : theme.fg.secondary
+                                    font.pixelSize: VLCStyle.fontSize_normal
                                 }
-                            }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Saved Network Stream Playlists")
-                            Widgets.ButtonExt {
-                                text: qsTr("+ Add Network Stream")
-                                onClicked: { root.close(); Redesign.openNetworkStreamDialog() }
-                            }
-                        }
-                    }
-
-                    // 8: RECORDING & CAPTURES
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        SettingRow {
-                            title: qsTr("Record Directory")
-                            subtitle: Redesign.getConfigString("input-record-path", "") || qsTr("Default Videos folder")
-                            Widgets.ButtonExt {
-                                text: qsTr("Browse...")
-                                onClicked: {
-                                    const dir = Redesign.browseDirectory(qsTr("Select Record Folder"), "")
-                                    if (dir !== "") { Redesign.setConfigString("input-record-path", dir); root.rev += 1 }
-                                }
-                            }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Snapshot Save Folder")
-                            subtitle: Redesign.getConfigString("snapshot-path", "") || qsTr("Default Pictures folder")
-                            Widgets.ButtonExt {
-                                text: qsTr("Browse...")
-                                onClicked: {
-                                    const dir = Redesign.browseDirectory(qsTr("Select Snapshot Folder"), "")
-                                    if (dir !== "") { Redesign.setConfigString("snapshot-path", dir); root.rev += 1 }
-                                }
-                            }
-                        }
-                    }
-
-                    // 9: INPUT / CODECS
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        ConfigComboRow {
-                            title: qsTr("Hardware-Accelerated Decoding")
-                            subtitle: qsTr("Offload HEVC/AV1/H.264 video decoding to your GPU")
-                            infoTip: qsTr("Leave Automatic or D3D11VA on Windows for lowest CPU usage and 4K/8K smoothness.")
-                            configKey: "avcodec-hw"
-                            choices: Redesign.getModuleChoices("hw decoder")
-                        }
-
-                        ConfigSwitchRow {
-                            title: qsTr("Fast Seeking")
-                            subtitle: qsTr("Jump immediately to nearest keyframe when scrubbing rapidly")
-                            configKey: "input-fast-seek"
-                        }
-
-                        Widgets.ButtonExt {
-                            text: (root.showAdvancedCodecs ? "\u25BC " : "\u25B6 ") + qsTr("Advanced Options")
-                            onClicked: root.showAdvancedCodecs = !root.showAdvancedCodecs
-                        }
-
-                        ColumnLayout {
-                            visible: root.showAdvancedCodecs
-                            Layout.fillWidth: true
-                            spacing: VLCStyle.dp(8, VLCStyle.scale)
-
-                            SettingRow {
-                                title: qsTr("FFmpeg Decoding Threads (0 = Auto)")
-                                Widgets.SpinBoxExt {
-                                    from: 0; to: 32
-                                    value: Redesign.getConfigInt("avcodec-threads", 0)
-                                    onValueModified: Redesign.setConfigInt("avcodec-threads", value)
-                                }
-                            }
-                        }
-                    }
-
-                    // 10: PRIVACY
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        ConfigSwitchRow {
-                            title: qsTr("Allow Metadata Network Access")
-                            subtitle: qsTr("Fetch album art and media tags from online databases when playing unidentified files")
-                            infoTip: qsTr("Disable this if you only want purely offline local playback without external requests.")
-                            configKey: "metadata-network-access"
-                            fallback: false
-                        }
-
-                        ConfigSwitchRow {
-                            title: qsTr("Remember Recently Played Files")
-                            configKey: "save-recentplay"
-                            fallback: true
-                        }
-                    }
-
-                    // 11: PLUGINS & EXTENSIONS
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        SettingRow {
-                            title: qsTr("Installed Lua Extensions & Addons")
-                            subtitle: qsTr("Manage active scripts and plugins in VLC's extension loader")
-                            Widgets.ButtonExt {
-                                text: qsTr("Open Plugins Manager...")
-                                onClicked: { root.close(); Redesign.openVlcExtensionDialog() }
-                            }
-                        }
-
-                        Repeater {
-                            model: Redesign.extensionEntries()
-                            SettingRow {
-                                required property var modelData
-                                title: modelData.name || qsTr("Extension")
-                                subtitle: modelData.path || ""
-                                T.Label { text: qsTr("Installed"); color: theme.accent; font.pixelSize: VLCStyle.fontSize_small }
-                            }
-                        }
-                    }
-
-                    // 12: DEVELOPER
-                    ColumnLayout {
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                        SettingRow {
-                            title: qsTr("Developer Mode")
-                            subtitle: qsTr("Surface verbose diagnostics, Qt debugging, and direct classic config access")
-                            Widgets.SwitchExt { checked: Redesign.developerMode; onToggled: Redesign.developerMode = checked }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Legacy All-Settings Inspector")
-                            subtitle: qsTr("Open the traditional Qt tree-view Preferences window for specialized demuxer/muxer knobs")
-                            Widgets.ButtonExt {
-                                text: qsTr("Open Classic Preferences")
-                                onClicked: { root.close(); Redesign.openClassicPreferences() }
-                            }
-                        }
-
-                        SettingRow {
-                            title: qsTr("Run First-Run Onboarding Walkthrough")
-                            Widgets.ButtonExt {
-                                text: qsTr("Show Onboarding")
-                                onClicked: { root.close(); MainCtx.firstrunOpen = true }
                             }
                         }
                     }
                 }
             }
 
-            // Bottom Footer Buttons
-            RowLayout {
+            ListView {
+                id: rowsView
                 Layout.fillWidth: true
-                spacing: VLCStyle.dp(10, VLCStyle.scale)
+                Layout.fillHeight: true
+                Layout.leftMargin: VLCStyle.dp(20, VLCStyle.scale)
+                Layout.rightMargin: VLCStyle.dp(10, VLCStyle.scale)
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                // keep the rows alive: a half-typed value must survive scrolling
+                cacheBuffer: 10000
+                model: root.visibleRows
+                T.ScrollBar.vertical: Widgets.ScrollBarExt { }
 
-                Widgets.ButtonExt {
-                    text: qsTr("Reset All Preferences")
-                    onClicked: { Redesign.resetPreferences(); root.rev += 1 }
+                delegate: RowLayout {
+                    id: settingRow
+                    required property var modelData
+                    readonly property string title: modelData.t ?? ""
+                    readonly property string help: modelData.help ?? (modelData.key ? Redesign.getConfigHelp(modelData.key) : "")
+
+                    width: ListView.view.width - VLCStyle.dp(16, VLCStyle.scale)
+                    height: Math.max(implicitHeight, VLCStyle.dp(modelData.h ? 40 : 34, VLCStyle.scale))
+                    spacing: VLCStyle.dp(8, VLCStyle.scale)
+
+                    T.Label {
+                        Layout.maximumWidth: settingRow.width * 0.55
+                        Layout.alignment: settingRow.modelData.h ? Qt.AlignBottom : Qt.AlignVCenter
+                        Layout.bottomMargin: settingRow.modelData.h ? VLCStyle.dp(6, VLCStyle.scale) : 0
+                        text: settingRow.modelData.h ?? settingRow.title
+                        color: settingRow.modelData.h ? theme.fg.primary : theme.fg.secondary
+                        font.pixelSize: VLCStyle.fontSize_normal
+                        font.weight: settingRow.modelData.h ? Font.DemiBold : Font.Normal
+                        wrapMode: Text.WordWrap
+                    }
+                    Widgets.IconLabel {
+                        visible: settingRow.help !== ""
+                        text: VLCIcons.info
+                        color: Qt.alpha(theme.fg.secondary, infoHover.hovered ? 1.0 : 0.6)
+                        font.pixelSize: VLCStyle.dp(14, VLCStyle.scale)
+                        HoverHandler { id: infoHover }
+                        Widgets.ToolTipExt {
+                            visible: infoHover.hovered
+                            width: Math.min(implicitWidth, VLCStyle.dp(340, VLCStyle.scale))
+                            text: settingRow.help
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Loader {
+                        readonly property var row: settingRow.modelData // read by the controls
+                        active: !settingRow.modelData.h
+                        visible: active
+                        sourceComponent: active ? root.controlFor(settingRow.modelData) : null
+                    }
                 }
 
-                Item { Layout.fillWidth: true }
-
-                T.Button {
-                    padding: 0
-                    leftPadding: VLCStyle.dp(18, VLCStyle.scale)
-                    rightPadding: VLCStyle.dp(18, VLCStyle.scale)
-                    implicitWidth: Math.max(VLCStyle.dp(110, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
-                    implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-                    background: Rectangle { radius: VLCStyle.button_radius; color: theme.accent }
-                    contentItem: T.Label { text: qsTr("Save & Close"); color: "#FFFFFF"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    onClicked: { Redesign.saveConfig(); root.close() }
+                footer: Widgets.PanelButton {
+                    readonly property bool available: root.query === "" && root.pages[root.selectedCategory].rows.some((r) => r.adv)
+                    width: ListView.view.width - VLCStyle.dp(16, VLCStyle.scale)
+                    height: visible ? VLCStyle.dp(34, VLCStyle.scale) : 0
+                    visible: available
+                    text: root.showAdvanced ? qsTr("Hide Advanced Options") : qsTr("Advanced Options")
+                    onClicked: root.showAdvanced = !root.showAdvanced
                 }
             }
         }

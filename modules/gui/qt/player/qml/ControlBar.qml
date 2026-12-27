@@ -145,7 +145,7 @@ T.Pane {
                     const length = Player.length
                     return Player.time.formatHMS(length.isSubSecond() ? VLCTick.SubSecondFormattedAsMS : 0)
                 }
-                color: theme.fg.primary
+                color: theme.fg.secondary
                 font: timeTextMetrics.font
                 horizontalAlignment: Text.AlignHCenter
 
@@ -251,20 +251,19 @@ T.Pane {
 
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
-                spacing: VLCStyle.dp(4, VLCStyle.scale)
+                spacing: VLCStyle.dp(2, VLCStyle.scale)
 
                 readonly property bool showNudgeButtons: root._singleRowMode
                                                          && trackPositionSlider.hasSubtitlesSelected
-                                                         && (nudgeHover.hovered || Redesign.subTimingModified)
-
-                HoverHandler { id: nudgeHover }
+                                                         && Redesign.subTimelineEnabled
 
                 component NudgeMicroButton : T.Button {
                     property string labelText: ""
                     property string tipText: ""
                     visible: seekCluster.showNudgeButtons
-                    implicitWidth: visible ? VLCStyle.dp(20, VLCStyle.scale) : 0
-                    implicitHeight: VLCStyle.dp(22, VLCStyle.scale)
+                    Accessible.name: tipText
+                    implicitWidth: visible ? VLCStyle.dp(18, VLCStyle.scale) : 0
+                    implicitHeight: root.sliderHeight
                     padding: 0
                     hoverEnabled: true
                     T.ToolTip.visible: hovered && tipText !== ""
@@ -273,8 +272,8 @@ T.Pane {
 
                     contentItem: T.Label {
                         text: parent.labelText
-                        color: parent.hovered ? theme.fg.primary : theme.fg.secondary
-                        font.pixelSize: VLCStyle.fontSize_small
+                        color: "#111111"
+                        font.pixelSize: VLCStyle.fontSize_normal
                         font.weight: Font.Bold
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -282,21 +281,19 @@ T.Pane {
 
                     background: Rectangle {
                         radius: VLCStyle.dp(4, VLCStyle.scale)
-                        color: parent.hovered
-                               ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.1))
-                               : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05))
+                        color: parent.hovered ? theme.accent.lighter(1.15) : theme.accent
                     }
                 }
 
                 NudgeMicroButton {
-                    labelText: "<"
+                    labelText: "\u2039"
                     tipText: qsTr("Previous subtitle cue")
                     visible: seekCluster.showNudgeButtons && trackPositionSlider.subtitleCues.length > 0
                     onClicked: trackPositionSlider.jumpToPrevSubtitle()
                 }
 
                 NudgeMicroButton {
-                    labelText: "-"
+                    labelText: "\u2212"
                     tipText: qsTr("Delay subtitles -50 ms")
                     onClicked: {
                         Player.subtitleDelayMS = Player.subtitleDelayMS - 50
@@ -339,7 +336,7 @@ T.Pane {
                 }
 
                 NudgeMicroButton {
-                    labelText: ">"
+                    labelText: "\u203A"
                     tipText: qsTr("Next subtitle cue")
                     visible: seekCluster.showNudgeButtons && trackPositionSlider.subtitleCues.length > 0
                     onClicked: trackPositionSlider.jumpToNextSubtitle()
@@ -372,9 +369,8 @@ T.Pane {
             Layout.fillWidth: true
             Layout.leftMargin: VLCStyle.dp(14, VLCStyle.scale)
             Layout.rightMargin: VLCStyle.dp(14, VLCStyle.scale)
-            Layout.topMargin: VLCStyle.dp(6, VLCStyle.scale)
-            Layout.bottomMargin: VLCStyle.dp(2, VLCStyle.scale)
-            implicitHeight: Math.max(VLCStyle.dp(46, VLCStyle.scale), singleLeftRow.implicitHeight, singleRightRow.implicitHeight)
+            // Not `implicitHeight`: a Layout overwrites its own, and the buttons are sized from this height.
+            Layout.preferredHeight: VLCStyle.dp(50, VLCStyle.scale)
             spacing: VLCStyle.dp(10, VLCStyle.scale)
 
             RowLayout {
@@ -412,7 +408,7 @@ T.Pane {
 
             RowLayout {
                 id: singleRightRow
-                spacing: VLCStyle.dp(4, VLCStyle.scale)
+                spacing: VLCStyle.dp(10, VLCStyle.scale)
                 Layout.alignment: Qt.AlignVCenter
                 Layout.fillHeight: true
 

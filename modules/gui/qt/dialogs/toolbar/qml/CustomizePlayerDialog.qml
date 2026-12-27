@@ -40,14 +40,7 @@ T.Popup {
     anchors.centerIn: parent
     padding: VLCStyle.dp(20, VLCStyle.scale)
 
-    property int targetIdentifier: PlayerControlbarModel.Videoplayer
     property int profileRev: 0
-
-    readonly property PlayerControlbarModel targetBarModel: {
-        if (MainCtx.controlbarProfileModel.currentModel)
-            return MainCtx.controlbarProfileModel.currentModel.getModel(targetIdentifier)
-        return null
-    }
 
     readonly property ColorContext colorContext: ColorContext {
         id: theme
@@ -62,7 +55,6 @@ T.Popup {
     }
 
     function openClean() {
-        targetIdentifier = Player.hasVideoOutput ? PlayerControlbarModel.Videoplayer : PlayerControlbarModel.Audioplayer
         profileRev += 1
         open()
     }
@@ -76,9 +68,9 @@ T.Popup {
 
     background: Rectangle {
         radius: VLCStyle.dialog_radius
-        color: theme.palette.isDark ? "#131316" : "#F8F8FA"
+        color: theme.bg.primary
         border.width: 1
-        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
+        border.color: theme.border
     }
 
     contentItem: ColumnLayout {
@@ -145,7 +137,7 @@ T.Popup {
                     }
                     contentItem: T.Label {
                         text: modelData.name
-                        color: parent.sel ? "#FFFFFF" : theme.fg.primary
+                        color: parent.sel ? "#111111" : theme.fg.primary
                         font.pixelSize: VLCStyle.fontSize_small
                         font.weight: parent.sel ? Font.DemiBold : Font.Normal
                         horizontalAlignment: Text.AlignHCenter
@@ -163,7 +155,7 @@ T.Popup {
                 placeholderText: qsTr("New profile...")
             }
 
-            Widgets.ButtonExt {
+            Widgets.PanelButton {
                 enabled: newProfileInput.text.trim() !== ""
                 text: qsTr("+ Create")
                 onClicked: {
@@ -173,15 +165,6 @@ T.Popup {
             }
 
             Item { Layout.fillWidth: true }
-
-            Widgets.ComboBoxExt {
-                implicitWidth: VLCStyle.dp(145, VLCStyle.scale)
-                model: [qsTr("Video Player Bar"), qsTr("Audio Player Bar")]
-                currentIndex: root.targetIdentifier === PlayerControlbarModel.Audioplayer ? 1 : 0
-                onActivated: (idx) => {
-                    root.targetIdentifier = idx === 1 ? PlayerControlbarModel.Audioplayer : PlayerControlbarModel.Videoplayer
-                }
-            }
         }
 
         // Top Bar Option Toggles
@@ -191,7 +174,7 @@ T.Popup {
 
             Widgets.CheckBoxExt {
                 text: qsTr("Show Fullscreen Button in Top Right Window Controls")
-                checked: { void(root.profileRev); return Boolean(Redesign.getUiSetting("showTopFullscreen", true)) }
+                checked: { void(root.profileRev); return Redesign.getUiSetting("showTopFullscreen", true).toString() === "true" }
                 onToggled: { Redesign.setUiSetting("showTopFullscreen", checked); root.profileRev += 1 }
             }
 
@@ -208,162 +191,17 @@ T.Popup {
             }
         }
 
-        // Live Dashed-Border Drop Zones Preview (Left Controls · Seekbar · Right Controls)
-        Rectangle {
+        T.Label {
             Layout.fillWidth: true
-            implicitHeight: VLCStyle.dp(116, VLCStyle.scale)
-            radius: VLCStyle.card_radius
-            color: theme.palette.isDark ? "#0D0D0F" : "#EBEBF0"
-            border.width: 1
-            border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: VLCStyle.dp(10, VLCStyle.scale)
-                spacing: VLCStyle.dp(6, VLCStyle.scale)
-
-                T.Label {
-                    text: qsTr("Bottom Control Bar Drop Zones (drag chips below or click - to remove)")
-                    color: theme.fg.secondary
-                    font.pixelSize: VLCStyle.fontSize_small
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-                    // Left DND Drop Zone
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        radius: VLCStyle.button_radius
-                        color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.03)
-                        border.width: 1
-                        border.color: theme.accent
-
-                        EditorDNDView {
-                            anchors.fill: parent
-                            anchors.margins: VLCStyle.dp(4, VLCStyle.scale)
-                            orientation: Qt.Horizontal
-                            model: root.targetBarModel ? root.targetBarModel.left : null
-                        }
-                    }
-
-                    // Non-removable Seekbar preview badge
-                    Rectangle {
-                        Layout.preferredWidth: VLCStyle.dp(180, VLCStyle.scale)
-                        Layout.preferredHeight: VLCStyle.dp(14, VLCStyle.scale)
-                        Layout.alignment: Qt.AlignVCenter
-                        radius: 6
-                        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.35)
-                        T.Label {
-                            anchors.centerIn: parent
-                            text: qsTr("Seekbar")
-                            color: "#FFFFFF"
-                            font.pixelSize: VLCStyle.dp(9, VLCStyle.scale)
-                            font.weight: Font.Bold
-                        }
-                    }
-
-                    // Right DND Drop Zone
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        radius: VLCStyle.button_radius
-                        color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.03)
-                        border.width: 1
-                        border.color: theme.accent
-
-                        EditorDNDView {
-                            anchors.fill: parent
-                            anchors.margins: VLCStyle.dp(4, VLCStyle.scale)
-                            orientation: Qt.Horizontal
-                            model: root.targetBarModel ? root.targetBarModel.right : null
-                        }
-                    }
-                }
-            }
+            text: qsTr("Drag buttons into the bar to add them, inside it to rearrange them, and out of it to remove them.")
+            color: theme.fg.secondary
+            font.pixelSize: VLCStyle.fontSize_small
+            wrapMode: Text.WordWrap
         }
 
-        // Control Palette (Drag OR click Add Left / Add Right on any control chip)
-        Rectangle {
+        ToolbarEditor {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: VLCStyle.card_radius
-            color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(0, 0, 0, 0.02)
-            border.width: 1
-            border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: VLCStyle.dp(12, VLCStyle.scale)
-                spacing: VLCStyle.dp(8, VLCStyle.scale)
-
-                T.Label {
-                    text: qsTr("Available Controls (Drag into a zone above, or click +L / +R)")
-                    color: theme.fg.secondary
-                    font.pixelSize: VLCStyle.fontSize_small
-                }
-
-                GridView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    cellWidth: VLCStyle.dp(210, VLCStyle.scale)
-                    cellHeight: VLCStyle.dp(46, VLCStyle.scale)
-                    model: PlayerControlbarControls.controlList
-
-                    delegate: Item {
-                        required property var modelData
-                        width: GridView.view.cellWidth - 6
-                        height: GridView.view.cellHeight - 6
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: VLCStyle.button_radius
-                            color: theme.palette.isDark ? "#1B1B1F" : "#ECECF0"
-                            border.width: 1
-                            border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.1)
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: VLCStyle.dp(10, VLCStyle.scale)
-                                anchors.rightMargin: VLCStyle.dp(6, VLCStyle.scale)
-                                spacing: VLCStyle.dp(4, VLCStyle.scale)
-
-                                T.Label {
-                                    Layout.fillWidth: true
-                                    text: modelData.label || ""
-                                    color: theme.fg.primary
-                                    font.pixelSize: VLCStyle.fontSize_small
-                                    elide: Text.ElideRight
-                                }
-
-                                Widgets.ButtonExt {
-                                    implicitWidth: VLCStyle.dp(28, VLCStyle.scale)
-                                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
-                                    text: "+L"
-                                    onClicked: {
-                                        if (root.targetBarModel && root.targetBarModel.left)
-                                            root.targetBarModel.left.insert(root.targetBarModel.left.count, { "id": modelData.id })
-                                    }
-                                }
-
-                                Widgets.ButtonExt {
-                                    implicitWidth: VLCStyle.dp(28, VLCStyle.scale)
-                                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
-                                    text: "+R"
-                                    onClicked: {
-                                        if (root.targetBarModel && root.targetBarModel.right)
-                                            root.targetBarModel.right.insert(root.targetBarModel.right.count, { "id": modelData.id })
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         // Footer
@@ -371,7 +209,7 @@ T.Popup {
             Layout.fillWidth: true
             spacing: VLCStyle.dp(10, VLCStyle.scale)
 
-            Widgets.ButtonExt {
+            Widgets.PanelButton {
                 text: qsTr("Reset Default Layout")
                 onClicked: MainCtx.controlbarProfileModel.reload()
             }
@@ -385,7 +223,7 @@ T.Popup {
                 implicitWidth: Math.max(VLCStyle.dp(108, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
                 implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
                 background: Rectangle { radius: VLCStyle.button_radius; color: theme.accent }
-                contentItem: T.Label { text: qsTr("Save & Done"); color: "#FFFFFF"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                contentItem: T.Label { text: qsTr("Save & Done"); color: "#111111"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 onClicked: {
                     MainCtx.controlbarProfileModel.save()
                     root.close()

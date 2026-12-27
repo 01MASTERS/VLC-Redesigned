@@ -271,6 +271,7 @@ FocusScope{
                 T.ToolTip.visible: hovered
                 T.ToolTip.delay: VLCStyle.delayToolTipAppear
                 T.ToolTip.text: qsTr("Back to Media Library")
+                Accessible.name: T.ToolTip.text
 
                 background: Rectangle {
                     radius: VLCStyle.button_radius
@@ -306,6 +307,7 @@ FocusScope{
                 T.ToolTip.visible: hovered
                 T.ToolTip.delay: VLCStyle.delayToolTipAppear
                 T.ToolTip.text: qsTr("VLC Menu")
+                Accessible.name: T.ToolTip.text
 
                 background: Rectangle {
                     radius: VLCStyle.button_radius
@@ -315,7 +317,7 @@ FocusScope{
                 }
 
                 contentItem: Widgets.IconLabel {
-                    text: VLCIcons.more
+                    text: VLCIcons.ellipsis
                     color: theme.fg.primary
                     font.pixelSize: VLCStyle.dp(16, VLCStyle.scale)
                     horizontalAlignment: Text.AlignHCenter
@@ -371,14 +373,11 @@ FocusScope{
                 T.ToolTip.visible: hovered
                 T.ToolTip.delay: VLCStyle.delayToolTipAppear
                 T.ToolTip.text: qsTr("Toggle Library Drawer")
+                Accessible.name: T.ToolTip.text
 
                 background: Rectangle {
                     radius: VLCStyle.button_radius
-                    color: parent.checked
-                           ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
-                           : (parent.hovered ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.08)) : "transparent")
-                    border.width: parent.checked ? 1 : 0
-                    border.color: parent.checked ? theme.accent : "transparent"
+                    color: parent.hovered ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.08)) : "transparent"
                 }
 
                 contentItem: Item {
@@ -408,6 +407,7 @@ FocusScope{
                                                      ? Redesign.folderDisplayName(Player.url ? Player.url.toString() : "")
                                                      : ""
                 visible: folderName !== ""
+                Accessible.name: folderName
                 padding: 0
                 leftPadding: VLCStyle.dp(8, VLCStyle.scale)
                 rightPadding: VLCStyle.dp(10, VLCStyle.scale)
@@ -424,10 +424,14 @@ FocusScope{
 
                 contentItem: RowLayout {
                     spacing: VLCStyle.dp(6, VLCStyle.scale)
-                    T.Label {
-                        text: "\uD83D\uDCC1"
-                        font.pixelSize: VLCStyle.fontSize_small
-                        color: theme.fg.secondary
+                    Image {
+                        Layout.preferredWidth: VLCStyle.dp(16, VLCStyle.scale)
+                        Layout.preferredHeight: VLCStyle.dp(16, VLCStyle.scale)
+                        sourceSize: Qt.size(width * 2, height * 2)
+                        source: SVGColorImage.colorize("qrc:///twotone/open_folder.svg")
+                                    .color1(Qt.tint(theme.bg.primary, theme.fg.secondary))
+                                    .accent(Qt.tint(theme.bg.primary, theme.fg.secondary))
+                                    .uri()
                     }
                     T.Label {
                         text: folderChipBtn.folderName
@@ -471,9 +475,8 @@ FocusScope{
         rightPadding: VLCStyle.margin_small
 
         text: root.title
-        color: theme.fg.primary
+        color: theme.fg.secondary
         font.pixelSize: VLCStyle.dp(13, VLCStyle.scale)
-        font.weight: Font.DemiBold
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
     }
@@ -542,13 +545,15 @@ FocusScope{
         visible: root._showTopBar && !root.showCSD
 
         Widgets.IconToolButton {
-            id: fsExitBtn
+            id: fullscreenBtn
+
+            readonly property bool fullscreen: MainCtx.intfMainWindow?.visibility === Window.FullScreen
+
             anchors.verticalCenter: parent.verticalCenter
-            visible: Boolean(MainCtx.intfMainWindow) && MainCtx.intfMainWindow.visibility === Window.FullScreen
             font.pixelSize: VLCStyle.icon_banner
-            text: VLCIcons.defullscreen
-            description: qsTr("Exit Fullscreen")
-            width: visible ? VLCStyle.bannerButton_width : 0
+            text: fullscreen ? VLCIcons.defullscreen : VLCIcons.fullscreen
+            description: fullscreen ? qsTr("Exit Fullscreen") : qsTr("Fullscreen")
+            width: VLCStyle.bannerButton_width
             height: VLCStyle.bannerButton_height
             onClicked: MainCtx.toggleInterfaceFullScreen()
             onHoveredChanged: root.requestLockUnlockAutoHide(hovered)

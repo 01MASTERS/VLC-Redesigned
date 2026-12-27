@@ -102,6 +102,11 @@ public:
     Q_INVOKABLE void setConfigString(const QString &key, const QString &val, const QString &liveVar = {});
     Q_INVOKABLE QVariantList getConfigChoices(const QString &key) const;
     Q_INVOKABLE QVariantList getModuleChoices(const QString &capability) const;
+    // any option type, as text
+    Q_INVOKABLE QString getConfigText(const QString &key) const;
+    Q_INVOKABLE void setConfigText(const QString &key, const QString &val);
+    Q_INVOKABLE QString getConfigHelp(const QString &key) const;
+    Q_INVOKABLE void setSubtitleScale(int percent);
     Q_INVOKABLE void saveConfig();
     Q_INVOKABLE void resetPreferences();
 
@@ -142,11 +147,13 @@ public:
     // Subtitles batch pairing + OpenSubtitles search/download
     Q_INVOKABLE QString browseDirectory(const QString &title, const QString &initialPath = {}) const;
     Q_INVOKABLE QStringList browseFiles(const QString &title, const QString &filter, const QString &initialPath = {}) const;
+    Q_INVOKABLE QString fileUrl(const QString &path) const { return QUrl::fromLocalFile(path).toString(); }
     Q_INVOKABLE QString parentFolderPath(const QString &mrl) const;
     Q_INVOKABLE QString folderDisplayName(const QString &mrl) const;
     Q_INVOKABLE QVariantList folderBreadcrumbs(const QString &mrl) const;
     Q_INVOKABLE QVariantList listFolderVideosAndSubtitles(const QString &folderPath) const;
     Q_INVOKABLE QVariantList listLocalFolderItems(const QString &folderPath, bool videosOnly = false, bool audioOnly = false) const;
+    Q_INVOKABLE void requestFolderDetails(const QString &folder, const QStringList &mrls);
     Q_INVOKABLE void searchOpenSubtitles(const QString &query, const QString &langCode = QStringLiteral("eng"));
     Q_INVOKABLE void attachSubtitleToMedia(const QString &mediaMrl, const QString &subPathOrUrl);
     Q_INVOKABLE void saveBatchSubtitlePairs(const QVariantList &pairs);
@@ -199,6 +206,7 @@ signals:
     void seekThumbnailReady(const QString &url, double posRatio);
     void waveformReady(const QString &mediaMrl, const QVariantList &bars);
     void openSubtitlesResults(const QVariantList &results, const QString &error);
+    void folderDetailsReady(const QString &folder, const QVariantMap &details);
     void sleepTimerChanged();
     void uiPrefsChanged();
     void subTimingModifiedChanged();

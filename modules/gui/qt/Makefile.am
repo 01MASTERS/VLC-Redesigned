@@ -965,6 +965,8 @@ libqt_plugin_la_RES = \
 	pixmaps/misc/wait4.svg \
 	pixmaps/misc/volume-slider-inside.svg \
 	pixmaps/misc/volume-slider-outside.svg \
+	pixmaps/misc/volume-cone.svg \
+	pixmaps/misc/volume-cone-gradient.svg \
 	pixmaps/placeholder/add_service.svg \
 	pixmaps/placeholder/noart.png \
 	pixmaps/placeholder/noart_album.svg \
@@ -1035,7 +1037,21 @@ libqt_plugin_la_RES = \
 	pixmaps/icons_twotone/pip_btn.svg \
 	pixmaps/icons_twotone/audio_waves.svg \
 	pixmaps/icons_twotone/subtitles_cc.svg \
-	pixmaps/icons_twotone/library_drawer.svg
+	pixmaps/icons_twotone/library_drawer.svg \
+	pixmaps/icons_twotone/library_videos.svg \
+	pixmaps/icons_twotone/library_music.svg \
+	pixmaps/icons_twotone/library_playlists.svg \
+	pixmaps/icons_twotone/open_full.svg \
+	pixmaps/icons_twotone/general.svg \
+	pixmaps/icons_twotone/interface.svg \
+	pixmaps/icons_twotone/privacy.svg \
+	pixmaps/icons_twotone/playback.svg \
+	pixmaps/icons_twotone/video.svg \
+	pixmaps/icons_twotone/performance.svg \
+	pixmaps/icons_twotone/recording.svg \
+	pixmaps/icons_twotone/queue.svg \
+	pixmaps/icons_twotone/bookmark.svg \
+	pixmaps/icons_twotone/chapters.svg
 
 if HAVE_WIN32
 libqt_plugin_la_RES += \
@@ -1364,6 +1380,10 @@ libqml_module_widgets_a_CPPFLAGS = $(libqt_plugin_la_CPPFLAGS)
 libqml_module_widgets_a_QML = \
 	widgets/qml/LabelExt.qml \
 	widgets/qml/SwitchExt.qml \
+	widgets/qml/PanelButton.qml \
+	widgets/qml/BarSlider.qml \
+	widgets/qml/SegmentedControl.qml \
+	widgets/qml/IconTabBar.qml \
 	widgets/qml/ActionButtonOverlay.qml \
 	widgets/qml/ActionButtonPrimary.qml \
 	widgets/qml/BannerTabButton.qml \

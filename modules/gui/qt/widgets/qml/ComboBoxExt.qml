@@ -35,6 +35,7 @@ T.ComboBox {
                              implicitIndicatorHeight + topPadding + bottomPadding)
 
     padding: VLCStyle.margin_xxsmall
+    leftPadding: VLCStyle.dp(8, VLCStyle.scale)
     font.pixelSize: VLCStyle.fontSize_large
 
     readonly property ColorContext colorContext: ColorContext {
@@ -90,10 +91,10 @@ T.ComboBox {
 
     background: Widgets.AnimatedBackground {
         enabled: theme.initialized
-        color: control.bgColor
-        border.color: theme.border
-        border.width: VLCStyle.dp(2, VLCStyle.scale)
-        radius: VLCStyle.dp(2, VLCStyle.scale)
+        color: Qt.tint(control.bgColor, Qt.alpha(theme.fg.primary, control.hovered ? 0.12 : 0.08))
+        border.color: control.visualFocus ? theme.visualFocus : Qt.alpha(theme.fg.primary, 0.12)
+        border.width: VLCStyle.border
+        radius: VLCStyle.dp(3, VLCStyle.scale)
     }
 
     popup: Popup {

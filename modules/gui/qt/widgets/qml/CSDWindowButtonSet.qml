@@ -35,7 +35,7 @@ Row {
 
     readonly property bool useWinIcons: ((MainCtx.osName === MainCtx.Windows) && (MainCtx.osVersion >= 10))
     readonly property bool showPipButton: MainCtx.playerView && (MainCtx.intfMainWindow.visibility !== Window.FullScreen)
-    readonly property bool showTopFullscreen: Boolean(Redesign.getUiSetting("showTopFullscreen", true))
+    property bool showTopFullscreen: Redesign.getUiSetting("showTopFullscreen", true).toString() === "true"
 
     readonly property bool buttonHovered: {
         let h = false
@@ -45,6 +45,13 @@ Row {
                 h = h || button.hovered || button.showHovered
         }
         return h
+    }
+
+    Connections {
+        target: Redesign
+        function onUiPrefsChanged() {
+            windowButtonGroup.showTopFullscreen = Redesign.getUiSetting("showTopFullscreen", true).toString() === "true"
+        }
     }
 
     readonly property ColorContext colorContext: ColorContext {
@@ -73,6 +80,14 @@ Row {
                        : windowButtonGroup.color
                 hoverColor: (modelData.type === CSDButton.Close) ? "#E81123" : windowButtonGroup.hoverColor
                 isThemeDark: theme.palette.isDark
+                Accessible.name: {
+                    switch (modelData.type) {
+                    case CSDButton.Minimize: return qsTr("Minimize")
+                    case CSDButton.MaximizeRestore: return qsTr("Maximize")
+                    case CSDButton.Close: return qsTr("Close")
+                    }
+                    return ""
+                }
 
                 iconTxt: {
                     switch (modelData.type) {
@@ -116,6 +131,7 @@ Row {
                 T.ToolTip.visible: hovered
                 T.ToolTip.delay: VLCStyle.delayToolTipAppear
                 T.ToolTip.text: qsTr("Picture in Picture")
+                Accessible.name: T.ToolTip.text
 
                 onClicked: MainCtx.playerView = false
 
@@ -148,15 +164,17 @@ Row {
                 color: windowButtonGroup.color
                 hoverColor: windowButtonGroup.hoverColor
                 isThemeDark: theme.palette.isDark
-                iconTxt: (MainCtx.intfMainWindow.visibility === Window.FullScreen) ? VLCIcons.defullscreen : VLCIcons.fullscreen
+                iconTxt: {
+                    if (MainCtx.intfMainWindow.visibility === Window.FullScreen)
+                        return useWinIcons ? "\uE73F" : VLCIcons.defullscreen
+                    return useWinIcons ? "\uE740" : VLCIcons.fullscreen
+                }
                 T.ToolTip.visible: hovered
                 T.ToolTip.delay: VLCStyle.delayToolTipAppear
                 T.ToolTip.text: qsTr("Fullscreen")
+                Accessible.name: T.ToolTip.text
                 onClicked: MainCtx.toggleInterfaceFullScreen()
             }
         }
     }
-
-    Item { id: pipBtn; property bool hovered: false; visible: false; width: 0; height: 0 }
-    Item { id: fsBtn; property bool hovered: false; visible: false; width: 0; height: 0 }
 }

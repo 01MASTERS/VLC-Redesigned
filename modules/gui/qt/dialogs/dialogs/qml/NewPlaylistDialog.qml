@@ -21,9 +21,10 @@ import QtQuick.Templates as T
 import QtQuick.Layouts
 
 import VLC.MainInterface
-import VLC.Playlist
 import VLC.Style
 import VLC.Widgets as Widgets
+import VLC.Dialogs
+import VLC.Playlist
 import VLC.Util
 
 T.Popup {
@@ -34,175 +35,174 @@ T.Popup {
     focus: true
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
-    width: Math.min(parent ? parent.width * 0.72 : 520, VLCStyle.dp(480, VLCStyle.scale))
-    height: Math.min(parent ? parent.height * 0.76 : 360, VLCStyle.dp(320, VLCStyle.scale))
+    width: Math.min(parent ? parent.width * 0.92 : 0, VLCStyle.dp(520, VLCStyle.scale))
+    height: Math.min(parent ? parent.height * 0.92 : 0, VLCStyle.dp(400, VLCStyle.scale))
     anchors.centerIn: parent
-    padding: VLCStyle.dp(20, VLCStyle.scale)
+    padding: VLCStyle.dp(16, VLCStyle.scale)
 
     readonly property ColorContext colorContext: ColorContext {
         id: theme
         colorSet: ColorContext.Window
     }
 
+    // CloseOnEscape is not enough: text fields consume the key
     Shortcut {
         sequence: "Escape"
-        context: Qt.WindowShortcut
-        enabled: root.visible
+        enabled: root.opened
         onActivated: root.close()
     }
 
-    property int selectedType: 0 // 0=All, 1=Video, 2=Audio
+    T.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.6) }
+
+    background: Rectangle {
+        radius: VLCStyle.dialog_radius
+        color: theme.bg.primary
+        border.width: 1
+        border.color: theme.border
+    }
+
+    component Heading : T.Label {
+        Layout.topMargin: VLCStyle.dp(8, VLCStyle.scale)
+        color: theme.fg.primary
+        font.pixelSize: VLCStyle.fontSize_normal
+        font.weight: Font.DemiBold
+    }
+
+    component Hint : T.Label {
+        color: theme.fg.secondary
+        font.pixelSize: VLCStyle.fontSize_small
+    }
+
+    property var files: []
 
     function openClean() {
-        nameField.text = ""
-        selectedType = 0
+        nameField.clear()
+        files = []
         open()
         nameField.forceActiveFocus()
     }
 
+    function addFiles(urls) {
+        files = files.concat(urls.filter((url) => !files.includes(url)))
+    }
+
+    function save() {
+        if (!saveButton.enabled)
+            return
+        playlistHelper.item.createPlaylist(nameField.text.trim(), files)
+        close()
+    }
+
     Loader {
-        id: mlPlaylistHelper
+        id: playlistHelper
         active: MainCtx.mediaLibraryAvailable
         source: "qrc:///qt/qml/VLC/MediaLibrary/MLPlaylistHelper.qml"
     }
 
-    T.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.65) }
-
-    background: Rectangle {
-        radius: VLCStyle.dialog_radius
-        color: theme.palette.isDark ? "#141416" : "#F7F7F9"
-        border.width: 1
-        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
-    }
-
     contentItem: ColumnLayout {
-        spacing: VLCStyle.dp(12, VLCStyle.scale)
+        spacing: VLCStyle.dp(8, VLCStyle.scale)
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: VLCStyle.dp(10, VLCStyle.scale)
-
-            Image {
-                Layout.preferredWidth: VLCStyle.dp(20, VLCStyle.scale)
-                Layout.preferredHeight: VLCStyle.dp(20, VLCStyle.scale)
-                sourceSize: Qt.size(VLCStyle.dp(40, VLCStyle.scale), VLCStyle.dp(40, VLCStyle.scale))
-                source: SVGColorImage.colorize("qrc:///twotone/save_playlist.svg")
-                            .color1(theme.fg.primary)
-                            .accent(theme.accent)
-                            .uri()
-            }
-
             T.Label {
                 Layout.fillWidth: true
                 text: qsTr("New Playlist")
-                color: theme.fg.primary
+                color: theme.fg.secondary
                 font.pixelSize: VLCStyle.fontSize_large
-                font.weight: Font.DemiBold
             }
-
-            T.Button {
-                implicitWidth: VLCStyle.dp(28, VLCStyle.scale)
-                implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
-                padding: 0
-                background: Rectangle { radius: VLCStyle.button_radius; color: parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent" }
-                contentItem: Widgets.IconLabel { text: VLCIcons.close; color: theme.fg.secondary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+            Widgets.IconToolButton {
+                text: VLCIcons.close
+                description: qsTr("Close")
                 onClicked: root.close()
             }
         }
 
-        T.Label {
-            text: qsTr("Playlist Name")
-            color: theme.fg.secondary
-            font.pixelSize: VLCStyle.fontSize_small
-        }
-
+        Heading { text: qsTr("Playlist Details") }
+        Hint { text: qsTr("The playlist will be saved and displayed with this title.") }
         Widgets.TextFieldExt {
             id: nameField
             Layout.fillWidth: true
-            implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
+            font.pixelSize: VLCStyle.fontSize_normal
+            placeholderText: qsTr("e.g. Favorite Videos")
+            Accessible.name: qsTr("Playlist name")
+            onAccepted: root.save()
+        }
+
+        Heading { text: qsTr("Select Files") }
+        Hint { text: qsTr("These files will be added to the playlist.") }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             radius: VLCStyle.button_radius
-            placeholderText: qsTr("Weekend Watchlist")
-            onAccepted: createBtn.clicked()
-        }
+            color: Qt.alpha(theme.fg.primary, dropArea.containsDrag ? 0.08 : 0.03)
+            border.color: dropArea.containsDrag ? theme.accent : theme.border
 
-        T.Label {
-            text: qsTr("Playlist Type")
-            color: theme.fg.secondary
-            font.pixelSize: VLCStyle.fontSize_small
-        }
+            DropArea {
+                id: dropArea
+                anchors.fill: parent
+                onDropped: (drop) => {
+                    if (drop.hasUrls)
+                        root.addFiles(drop.urls.map((url) => url.toString()))
+                }
+            }
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VLCStyle.dp(6, VLCStyle.scale)
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: VLCStyle.dp(8, VLCStyle.scale)
 
-            Repeater {
-                model: [
-                    { label: qsTr("All Media"), idx: 0 },
-                    { label: qsTr("Video Only"), idx: 1 },
-                    { label: qsTr("Audio Only"), idx: 2 }
-                ]
-                T.Button {
-                    required property var modelData
+                ListView {
                     Layout.fillWidth: true
-                    implicitHeight: VLCStyle.dp(30, VLCStyle.scale)
-                    readonly property bool sel: root.selectedType === modelData.idx
-                    background: Rectangle {
-                        radius: VLCStyle.button_radius
-                        color: parent.sel ? theme.accent : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.06))
+                    Layout.fillHeight: true
+                    visible: root.files.length > 0
+                    clip: true
+                    model: root.files
+                    T.ScrollBar.vertical: Widgets.ScrollBarExt { }
+
+                    delegate: RowLayout {
+                        required property string modelData
+                        required property int index
+                        width: ListView.view.width
+                        height: VLCStyle.dp(24, VLCStyle.scale)
+                        Hint {
+                            Layout.fillWidth: true
+                            text: decodeURIComponent(modelData.split("/").pop())
+                            elide: Text.ElideMiddle
+                        }
+                        Widgets.IconToolButton {
+                            text: VLCIcons.close
+                            description: qsTr("Remove")
+                            font.pixelSize: VLCStyle.icon_small
+                            onClicked: root.files = root.files.filter((_, i) => i !== index)
+                        }
                     }
-                    contentItem: T.Label {
-                        text: modelData.label
-                        color: parent.sel ? "#FFFFFF" : theme.fg.primary
-                        font.pixelSize: VLCStyle.fontSize_small
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: root.selectedType = modelData.idx
+                }
+                Hint {
+                    Layout.alignment: Qt.AlignHCenter
+                    visible: root.files.length === 0
+                    text: qsTr("Drag files into the box or click here to select files.")
+                }
+                Widgets.PanelButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Add files")
+                    onClicked: root.addFiles(Redesign.browseFiles(qsTr("Select files"), "").map((path) => Redesign.fileUrl(path)))
                 }
             }
         }
 
-        Item { Layout.fillHeight: true }
-
         RowLayout {
+            Layout.topMargin: VLCStyle.dp(8, VLCStyle.scale)
             Layout.fillWidth: true
-            spacing: VLCStyle.dp(8, VLCStyle.scale)
-
-            Widgets.ButtonExt {
-                text: qsTr("Save Current Queue to File...")
-                onClicked: {
-                    root.close()
-                    DialogsProvider.savePlayingToPlaylist()
-                }
+            Widgets.PanelButton { text: qsTr("Cancel"); onClicked: root.close() }
+            Hint {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: MainCtx.mediaLibraryAvailable ? "" : qsTr("Playlists need the media library, which is turned off.")
             }
-
-            Item { Layout.fillWidth: true }
-
-            Widgets.ButtonExt {
-                text: qsTr("Cancel")
-                onClicked: root.close()
-            }
-
-            T.Button {
-                id: createBtn
-                enabled: nameField.text.trim() !== ""
-                padding: 0
-                leftPadding: VLCStyle.dp(16, VLCStyle.scale)
-                rightPadding: VLCStyle.dp(16, VLCStyle.scale)
-                implicitWidth: Math.max(VLCStyle.dp(116, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
-                implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-                background: Rectangle { radius: VLCStyle.button_radius; color: parent.enabled ? theme.accent : Qt.rgba(1, 1, 1, 0.15) }
-                contentItem: T.Label { text: qsTr("Create Playlist"); color: "#FFFFFF"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                onClicked: {
-                    const name = nameField.text.trim()
-                    if (mlPlaylistHelper.item) {
-                        mlPlaylistHelper.item.createPlaylist(name, [])
-                    } else {
-                        Redesign.addStreamPlaylist(name, [])
-                    }
-                    Redesign.addPinnedSidebarItem(name, "playlist:" + name, "playlist")
-                    root.close()
-                }
+            Widgets.ActionButtonPrimary {
+                id: saveButton
+                text: qsTr("Save")
+                enabled: nameField.text.trim() !== "" && playlistHelper.status === Loader.Ready
+                onClicked: root.save()
             }
         }
     }

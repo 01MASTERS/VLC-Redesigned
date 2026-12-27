@@ -107,7 +107,7 @@ T.Pane {
             id: volControl
 
             // FIXME: use VLCStyle
-            implicitWidth: VLCStyle.dp(100, VLCStyle.scale)
+            implicitWidth: VLCStyle.dp(82, VLCStyle.scale)
 
             // WARNING: Directly setting the insets break handle and background positioning.
             Binding on topInset {
@@ -135,6 +135,51 @@ T.Pane {
             property bool filterEvents: false
 
             color: root.sliderColor
+
+            // zero-width: only positions the tooltip, the cone itself shows the level
+            handle: Item {
+                x: volControl.leftPadding + volControl.visualPosition * volControl.availableWidth
+                y: volControl.topPadding
+            }
+
+            background: Item {
+                x: volControl.leftPadding
+                y: volControl.topPadding + (volControl.availableHeight - height) / 2
+                implicitWidth: VLCStyle.dp(82, VLCStyle.scale)
+                implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
+                width: volControl.availableWidth
+                height: implicitHeight
+                scale: volControl.mirrored ? -1 : 1
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: -VLCStyle.margin_xxxsmall
+                    visible: volControl.visualFocus
+                    color: "transparent"
+                    radius: VLCStyle.button_radius
+                    border.color: volControl.colorContext.visualFocus
+                }
+
+                Image {
+                    anchors.fill: parent
+                    sourceSize: Qt.size(width, height)
+                    opacity: volControl.colorContext.palette.isDark ? 1.0 : 0.2
+                    source: SVGColorImage.colorize("qrc:///misc/volume-cone.svg").color1("#000000").uri()
+                }
+
+                Item {
+                    width: parent.width * volControl.position
+                    height: parent.height
+                    clip: true
+
+                    Image {
+                        width: volControl.background.width
+                        height: parent.height
+                        sourceSize: Qt.size(width, height)
+                        source: "qrc:///misc/volume-cone-gradient.svg"
+                    }
+                }
+            }
 
             from: 0
             to: root._maxvolpos
@@ -253,14 +298,13 @@ T.Pane {
 
                 x : parent.width * root._fullvolpos
                 width: VLCStyle.dp(1, VLCStyle.scale)
-                height: parent.height
-                radius: VLCStyle.dp(2, VLCStyle.scale)
+                anchors.verticalCenter: parent.verticalCenter
+                height: parent.height * 0.75 // stay inside the cone
 
                 // NOTE: This shouldn't be visible when the volume stops before a 100.
                 visible: (root._maxvol > 100)
 
-                // FIXME: tick mark is not visible when it's over slider
-                color: root.sliderColor
+                color: Qt.alpha(volControl.colorContext.fg.primary, 0.35)
 
                 // NOTE: This is a helper to select the default volume when clicking on the
                 //       tickmark. We apply a higher clamp value to achieve that behavior on

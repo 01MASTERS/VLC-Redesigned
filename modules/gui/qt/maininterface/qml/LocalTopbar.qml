@@ -247,7 +247,7 @@ T.ToolBar {
 
                     visible: !MainCtx.hasToolbarMenu
                     font.pixelSize: VLCStyle.icon_banner
-                    text: VLCIcons.more
+                    text: VLCIcons.ellipsis
                     description: qsTr("Menu")
                     width: VLCStyle.bannerButton_width
                     height: VLCStyle.bannerButton_height

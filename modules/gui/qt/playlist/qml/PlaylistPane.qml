@@ -28,6 +28,7 @@ import VLC.Util
 import VLC.Playlist
 import VLC.Player
 import VLC.Style
+import VLC.Dialogs
 
 T.Pane {
     id: root
@@ -125,8 +126,22 @@ T.Pane {
 
         readonly property ListView listView: listView
 
+        Widgets.IconTabBar {
+            Layout.fillWidth: true
+            Layout.leftMargin: VLCStyle.margin_normal
+            Layout.rightMargin: VLCStyle.margin_normal
+            Layout.bottomMargin: VLCStyle.margin_xsmall
+            model: [{ text: qsTr("Queue"), icon: "queue", value: 0 },
+                    { text: qsTr("Bookmarks"), icon: "bookmark", value: 1 },
+                    { text: qsTr("Chapters"), icon: "chapters", value: 2 }]
+            value: MainCtx.rightDrawerTab
+            onActivated: (tab) => MainCtx.rightDrawerTab = tab
+        }
+
         Column {
             id: headerColumn
+
+            visible: MainCtx.rightDrawerTab === 0
 
             Layout.fillHeight: false
             Layout.fillWidth: true
@@ -141,17 +156,36 @@ T.Pane {
                 anchors.left: parent.left
                 anchors.right: parent.right
 
-                spacing: VLCStyle.margin_normal
+                spacing: VLCStyle.margin_xsmall
 
-                Widgets.SubtitleLabel {
+                Widgets.CaptionLabel {
                     id: titleLabel
 
                     Layout.fillWidth: true
+                    font.pixelSize: VLCStyle.fontSize_normal
+                    color: theme.fg.secondary
+                    text: {
+                        if (listView.count <= 0)
+                            return qsTr("Play Queue")
 
-                    text: qsTr("Play Queue")
-                    color: theme.fg.primary
-                    font.weight: Font.Bold
-                    font.pixelSize: VLCStyle.dp(24, VLCStyle.scale)
+                        let duration
+                        const model = listView.model
+                        if (model instanceof PlaylistListModel) {
+                            duration = model.duration
+                        } else {
+                            // Proxy model, we need to use `QAbstractItemModel` api:
+
+                            duration = []
+                            for (let i = 0; i < listView.count; ++i) {
+                                const itemDuration = model.data(model.index(i, 0), PlaylistListModel.DurationRole)
+                                console.assert(itemDuration !== undefined && itemDuration !== null) // typeof `vlcDuration`
+                                duration.push(itemDuration)
+                            }
+                            duration = duration[0].sum(duration)
+                        }
+
+                        return (listView.count === 1 ? qsTr("%1 item - %2") : qsTr("%1 items - %2")).arg(listView.count).arg(duration.formatLong())
+                    }
                 }
 
                 Widgets.SortControl {
@@ -227,93 +261,34 @@ T.Pane {
                         }
                     }
                 }
-            }
 
-            Widgets.CaptionLabel {
-                color: theme.fg.secondary
-                visible: listView.count !== 0
-                text: {
-                    if (listView.count <= 0)
-                        return "" // Not visible otherwise
-
-                    let duration
-                    const model = listView.model
-                    if (model instanceof PlaylistListModel) {
-                        duration = model.duration
-                    } else {
-                        // Proxy model, we need to use `QAbstractItemModel` api:
-
-                        duration = []
-                        for (let i = 0; i < listView.count; ++i) {
-                            const itemDuration = model.data(model.index(i, 0), PlaylistListModel.DurationRole)
-                            console.assert(itemDuration !== undefined && itemDuration !== null) // typeof `vlcDuration`
-                            duration.push(itemDuration)
-                        }
-                        duration = duration[0].sum(duration)
-                    }
-
-                    return qsTr("%1 elements, %2").arg(listView.count).arg(duration.formatLong())
+                Widgets.IconToolButton {
+                    checked: MainPlaylistController.repeatMode !== PlaylistController.PLAYBACK_REPEAT_NONE
+                    text: (MainPlaylistController.repeatMode === PlaylistController.PLAYBACK_REPEAT_CURRENT)
+                          ? VLCIcons.repeat_one
+                          : VLCIcons.repeat_all
+                    description: qsTr("Repeat")
+                    onClicked: MainPlaylistController.toggleRepeatMode()
                 }
-            }
-        }
 
-        // 3-Tab Right Drawer Switcher (Queue / Bookmarks / Chapters) matching Area 3
-        Rectangle {
-            id: drawerTabBar
+                Widgets.IconToolButton {
+                    checked: MainPlaylistController.random
+                    text: VLCIcons.shuffle
+                    description: qsTr("Shuffle")
+                    onClicked: MainPlaylistController.toggleRandom()
+                }
 
-            Layout.fillWidth: true
-            Layout.leftMargin: VLCStyle.margin_normal
-            Layout.rightMargin: VLCStyle.margin_normal
-            Layout.topMargin: VLCStyle.margin_xsmall
-            Layout.bottomMargin: VLCStyle.margin_xsmall
-            implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-            radius: VLCStyle.button_radius
-            color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
+                Widgets.IconToolButton {
+                    text: VLCIcons.remove
+                    description: qsTr("Remove selected")
+                    enabled: root.selectionModel?.hasSelection ?? false
+                    onClicked: root.model.removeItems(listView.mappedSelectedIndexes())
+                }
 
-            Component.onCompleted: {
-                titleRowLayout.visible = Qt.binding(function() { return MainCtx.rightDrawerTab === 0 })
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: VLCStyle.dp(3, VLCStyle.scale)
-                spacing: VLCStyle.dp(3, VLCStyle.scale)
-
-                Repeater {
-                    model: [
-                        { label: qsTr("Queue"), idx: 0 },
-                        { label: qsTr("Bookmarks"), idx: 1 },
-                        { label: qsTr("Chapters"), idx: 2 }
-                    ]
-
-                    T.Button {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        padding: 0
-                        hoverEnabled: true
-
-                        readonly property bool isSelected: MainCtx.rightDrawerTab === modelData.idx
-
-                        background: Rectangle {
-                            radius: VLCStyle.dp(4, VLCStyle.scale)
-                            color: parent.isSelected
-                                   ? theme.accent
-                                   : (parent.hovered ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)) : "transparent")
-                        }
-
-                        contentItem: T.Label {
-                            text: parent.modelData.label
-                            color: parent.isSelected ? "#FFFFFF" : theme.fg.primary
-                            font.pixelSize: VLCStyle.fontSize_small
-                            font.weight: parent.isSelected ? Font.DemiBold : Font.Medium
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
-
-                        onClicked: MainCtx.rightDrawerTab = modelData.idx
-                    }
+                Widgets.IconToolButton {
+                    text: VLCIcons.add
+                    description: qsTr("Add media to the queue")
+                    onClicked: DialogsProvider.PLAppendDialog()
                 }
             }
         }
@@ -329,70 +304,6 @@ T.Pane {
 
             visible: MainCtx.rightDrawerTab === 0
             implicitHeight: VLCStyle.margin_xxsmall
-        }
-
-        RowLayout {
-            visible: MainCtx.rightDrawerTab === 0 && listView.count !== 0
-
-            Layout.fillHeight: false
-            Layout.leftMargin: VLCStyle.margin_normal
-            Layout.rightMargin: Math.max(listView.T.ScrollBar.vertical.width, VLCStyle.margin_normal)
-
-            spacing: VLCStyle.margin_large
-
-            Widgets.IconLabel {
-                // play queue cover column
-                Layout.preferredWidth: VLCStyle.icon_playlistArt
-
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                text: VLCIcons.album_cover
-                font.pixelSize: VLCStyle.icon_playlistHeader
-
-                color: theme.fg.secondary
-
-                Accessible.role: Accessible.ColumnHeader
-                Accessible.name: qsTr("Cover")
-                Accessible.ignored: false
-            }
-
-            //Use Text here as we're redefining its Accessible.role
-            Text {
-                Layout.fillWidth: true
-
-                elide: Text.ElideRight
-                font.pixelSize: VLCStyle.fontSize_normal
-                textFormat: Text.PlainText
-
-                verticalAlignment: Text.AlignVCenter
-                text: qsTr("Title")
-                color: theme.fg.secondary
-
-                Accessible.role: Accessible.ColumnHeader
-                Accessible.name: text
-            }
-
-            Widgets.IconLabel {
-                Layout.preferredWidth: durationMetric.width
-
-                text: VLCIcons.time
-                color: theme.fg.secondary
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: VLCStyle.icon_playlistHeader
-
-                Accessible.role: Accessible.ColumnHeader
-                Accessible.name: qsTr("Duration")
-                Accessible.ignored: false
-
-                TextMetrics {
-                    id: durationMetric
-
-                    font.weight: Font.DemiBold
-                    font.pixelSize: VLCStyle.fontSize_normal
-                    text: "00:00"
-                }
-            }
         }
 
         Widgets.ListViewExt {
@@ -598,19 +509,7 @@ T.Pane {
             }
 
             Keys.onDeletePressed: {
-                let items
-
-                const selectedIndexes = selectionModel.selectedIndexesFlat
-                if (listView.proxyModel && listView.model === listView.proxyModel) {
-                    items = []
-                    for (let i = 0; i < selectedIndexes.length; ++i) {
-                        const mappedIndex = listView.proxyModel.mapToSource(listView.proxyModel.index(selectedIndexes[i], 0))
-                        items.push(mappedIndex.row)
-                    }
-                } else {
-                    items = selectedIndexes
-                }
-
+                const items = listView.mappedSelectedIndexes()
                 if (items.length > 0)
                     root.model.removeItems(items)
             }
@@ -709,40 +608,24 @@ T.Pane {
                 T.Label {
                     Layout.fillWidth: true
                     text: drawerBookmarkModelLoader.item
-                          ? qsTr("%1 bookmarks").arg(bookmarksListView.count)
+                          ? (bookmarksListView.count === 1 ? qsTr("1 bookmark") : qsTr("%1 bookmarks").arg(bookmarksListView.count))
                           : qsTr("Media Library required")
                     color: theme.fg.secondary
                     font.pixelSize: VLCStyle.fontSize_small
                 }
 
-                T.Button {
+                Widgets.IconToolButton {
+                    text: VLCIcons.remove
+                    description: qsTr("Remove all bookmarks")
+                    enabled: bookmarksListView.count > 0
+                    onClicked: drawerBookmarkModelLoader.item.clear()
+                }
+
+                Widgets.IconToolButton {
+                    text: VLCIcons.add
+                    description: qsTr("Add bookmark (Ctrl+B)")
                     enabled: !!drawerBookmarkModelLoader.item && Player.isStarted
-                    padding: 0
-                    leftPadding: VLCStyle.dp(10, VLCStyle.scale)
-                    rightPadding: VLCStyle.dp(10, VLCStyle.scale)
-                    implicitWidth: implicitContentWidth + leftPadding + rightPadding
-                    implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
-                    hoverEnabled: true
-
-                    background: Rectangle {
-                        radius: VLCStyle.button_radius
-                        color: parent.hovered ? Qt.lighter(theme.accent, 1.1) : theme.accent
-                        opacity: parent.enabled ? 1.0 : 0.45
-                    }
-
-                    contentItem: T.Label {
-                        text: qsTr("+ Add (Ctrl+B)")
-                        color: "#FFFFFF"
-                        font.pixelSize: VLCStyle.fontSize_small
-                        font.weight: Font.DemiBold
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-
-                    onClicked: {
-                        if (drawerBookmarkModelLoader.item)
-                            drawerBookmarkModelLoader.item.add()
-                    }
+                    onClicked: drawerBookmarkModelLoader.item.add()
                 }
             }
 
@@ -968,159 +851,6 @@ T.Pane {
                             color: theme.fg.secondary
                             font.pixelSize: VLCStyle.fontSize_small
                         }
-                    }
-                }
-            }
-        }
-
-        // Drawer Footer Controls (Queue: Add / Remove / Repeat / Shuffle / Clear; Bookmarks: Clear All)
-        Rectangle {
-            id: drawerFooterBar
-            visible: MainCtx.rightDrawerTab !== 2
-            clip: true
-            Layout.fillWidth: true
-            Layout.leftMargin: VLCStyle.margin_small
-            Layout.rightMargin: VLCStyle.margin_small
-            Layout.bottomMargin: VLCStyle.margin_small
-            implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-            radius: VLCStyle.button_radius
-            color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.04)
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: VLCStyle.dp(4, VLCStyle.scale)
-                anchors.rightMargin: VLCStyle.dp(4, VLCStyle.scale)
-                spacing: VLCStyle.dp(2, VLCStyle.scale)
-
-                T.Button {
-                    visible: MainCtx.rightDrawerTab === 0
-                    implicitWidth: VLCStyle.dp(24, VLCStyle.scale)
-                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
-                    padding: 0
-                    hoverEnabled: true
-                    T.ToolTip.visible: hovered
-                    T.ToolTip.text: qsTr("Add media to queue")
-                    background: Rectangle {
-                        radius: VLCStyle.dp(4, VLCStyle.scale)
-                        color: parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
-                    }
-                    contentItem: T.Label {
-                        text: "+"
-                        color: theme.fg.primary
-                        font.pixelSize: VLCStyle.fontSize_normal
-                        font.weight: Font.Bold
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: DialogsProvider.PLAppendDialog()
-                }
-
-                T.Button {
-                    visible: MainCtx.rightDrawerTab === 0
-                    enabled: listView.selectionModel && listView.selectionModel.hasSelection
-                    implicitWidth: VLCStyle.dp(24, VLCStyle.scale)
-                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
-                    padding: 0
-                    hoverEnabled: true
-                    T.ToolTip.visible: hovered
-                    T.ToolTip.text: qsTr("Remove selected")
-                    background: Rectangle {
-                        radius: VLCStyle.dp(4, VLCStyle.scale)
-                        color: parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent"
-                    }
-                    contentItem: T.Label {
-                        text: "-"
-                        color: parent.enabled ? theme.fg.primary : theme.fg.secondary
-                        font.pixelSize: VLCStyle.fontSize_normal
-                        font.weight: Font.Bold
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        const sel = listView.mappedSelectedIndexes()
-                        if (sel.length > 0)
-                            root.model.removeItems(sel)
-                    }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                T.Button {
-                    visible: MainCtx.rightDrawerTab === 0
-                    implicitWidth: VLCStyle.dp(26, VLCStyle.scale)
-                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
-                    padding: 0
-                    hoverEnabled: true
-                    checked: MainPlaylistController.random
-                    T.ToolTip.visible: hovered
-                    T.ToolTip.text: qsTr("Shuffle")
-                    background: Rectangle {
-                        radius: VLCStyle.dp(4, VLCStyle.scale)
-                        color: parent.checked
-                               ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
-                               : (parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent")
-                    }
-                    contentItem: Widgets.IconLabel {
-                        text: VLCIcons.shuffle
-                        color: parent.checked ? theme.accent : theme.fg.primary
-                        font.pixelSize: VLCStyle.dp(14, VLCStyle.scale)
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: MainPlaylistController.toggleRandom()
-                }
-
-                T.Button {
-                    visible: MainCtx.rightDrawerTab === 0
-                    implicitWidth: VLCStyle.dp(26, VLCStyle.scale)
-                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
-                    padding: 0
-                    hoverEnabled: true
-                    checked: MainPlaylistController.repeatMode !== PlaylistController.REPEAT_NONE
-                    T.ToolTip.visible: hovered
-                    T.ToolTip.text: qsTr("Repeat")
-                    background: Rectangle {
-                        radius: VLCStyle.dp(4, VLCStyle.scale)
-                        color: parent.checked
-                               ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
-                               : (parent.hovered ? Qt.rgba(1, 1, 1, 0.1) : "transparent")
-                    }
-                    contentItem: Widgets.IconLabel {
-                        text: MainPlaylistController.repeatMode === PlaylistController.REPEAT_ONE
-                              ? VLCIcons.repeat_one : VLCIcons.repeat_all
-                        color: parent.checked ? theme.accent : theme.fg.primary
-                        font.pixelSize: VLCStyle.dp(14, VLCStyle.scale)
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: MainPlaylistController.toggleRepeatMode()
-                }
-
-                T.Button {
-                    topPadding: 0
-                    bottomPadding: 0
-                    leftPadding: VLCStyle.dp(8, VLCStyle.scale)
-                    rightPadding: VLCStyle.dp(8, VLCStyle.scale)
-                    implicitWidth: Math.max(VLCStyle.dp(44, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
-                    implicitHeight: VLCStyle.dp(26, VLCStyle.scale)
-                    Layout.minimumWidth: implicitWidth
-                    hoverEnabled: true
-                    background: Rectangle {
-                        radius: VLCStyle.dp(4, VLCStyle.scale)
-                        color: parent.hovered ? Qt.rgba(0.9, 0.25, 0.25, 0.2) : "transparent"
-                    }
-                    contentItem: T.Label {
-                        text: qsTr("Clear")
-                        color: theme.fg.secondary
-                        font.pixelSize: VLCStyle.fontSize_small
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        if (MainCtx.rightDrawerTab === 0)
-                            MainPlaylistController.clear()
-                        else if (MainCtx.rightDrawerTab === 1 && drawerBookmarkModelLoader.item)
-                            drawerBookmarkModelLoader.item.clear()
                     }
                 }
             }

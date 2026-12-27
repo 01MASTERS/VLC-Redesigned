@@ -47,6 +47,7 @@ class VLCVarChoiceModel : public QAbstractListModel
     QML_UNCREATABLE("generic variable with choice model")
 public:
     Q_PROPERTY(bool hasCurrent READ hasCurrent NOTIFY hasCurrentChanged FINAL)
+    Q_PROPERTY(int currentRow READ currentRow NOTIFY hasCurrentChanged FINAL)
 
     template<typename T>
     VLCVarChoiceModel(T *p_object, const char* varName, QObject *parent = nullptr);

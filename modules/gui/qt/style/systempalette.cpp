@@ -754,7 +754,7 @@ void SystemPalette::makeDarkPalette()
     {
         C::ColorSet CS = C::Window;
         setColor(CS, C::Bg, C::Primary, C::Normal, darkGrey100);
-        setColor(CS, C::Bg, C::Secondary, C::Normal, darkGrey200);
+        setColor(CS, C::Bg, C::Secondary, C::Normal, darkGrey300);
         setColor(CS, C::Decoration, C::Border, C::Normal, setColorAlpha(Qt::white, 0.10));
     }
 

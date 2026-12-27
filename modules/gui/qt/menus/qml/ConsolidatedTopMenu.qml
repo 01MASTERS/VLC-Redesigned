@@ -17,6 +17,7 @@
  *****************************************************************************/
 
 import QtQuick
+import QtQuick.Window
 import QtQuick.Templates as T
 import QtQuick.Layouts
 
@@ -33,27 +34,28 @@ T.Popup {
     signal aboutToShow()
     signal aboutToHide()
 
-    function popup(anchorPosOrItem, ox, oy) {
-        if (parent) {
-            let gPos
-            if (anchorPosOrItem && typeof anchorPosOrItem.mapToGlobal === "function")
-                gPos = anchorPosOrItem.mapToGlobal(ox || 0, oy || 0)
-            else
-                gPos = anchorPosOrItem
-            const localPos = parent.mapFromGlobal(gPos)
-            x = Math.max(4, Math.min(localPos.x, parent.width - width - 8))
-            y = Math.max(4, Math.min(localPos.y + 4, parent.height - height - 8))
-        }
+    // position relative to the parent, which is the button opening the menu
+    function popup(item, offsetX, offsetY) {
+        x = offsetX
+        y = offsetY
         open()
     }
 
+    // keep the menu inside the window
+    margins: VLCStyle.dp(4, VLCStyle.scale)
+
     width: VLCStyle.dp(290, VLCStyle.scale)
+    // a template Popup has no implicit size: without this it is 0 high and has no background
+    implicitHeight: contentHeight + topPadding + bottomPadding
     padding: VLCStyle.dp(6, VLCStyle.scale)
     modal: false
     focus: true
     closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutside
 
-    onOpened: aboutToShow()
+    onOpened: {
+        forceActiveFocus() // or Escape and the arrow keys go to the player
+        aboutToShow()
+    }
     onClosed: {
         subMenuMode = ""
         aboutToHide()
@@ -73,7 +75,7 @@ T.Popup {
     }
 
     background: Rectangle {
-        color: theme.palette.isDark ? "#161616" : theme.bg.secondary
+        color: theme.bg.primary
         radius: VLCStyle.card_radius
         border.width: VLCStyle.border
         border.color: theme.palette.isDark ? "#2B2B2B" : theme.border
@@ -95,15 +97,19 @@ T.Popup {
         property bool showBackArrow: false
 
         Layout.fillWidth: true
-        implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
+        implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
         hoverEnabled: true
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: text
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
         padding: 0
         leftPadding: VLCStyle.dp(8, VLCStyle.scale)
         rightPadding: VLCStyle.dp(8, VLCStyle.scale)
 
         background: Rectangle {
             radius: VLCStyle.button_radius
-            color: (rowBtn.hovered || rowBtn.highlighted)
+            color: (rowBtn.hovered || rowBtn.highlighted || rowBtn.visualFocus)
                    ? (theme.palette.isDark ? "#252525" : Qt.alpha(theme.fg.primary, 0.08))
                    : "transparent"
         }
@@ -118,7 +124,7 @@ T.Popup {
                 sourceSize: Qt.size(width * 2, height * 2)
                 source: rowBtn.iconPath !== ""
                         ? SVGColorImage.colorize(rowBtn.iconPath)
-                              .color1(theme.fg.secondary)
+                              .color1(Qt.tint(theme.bg.primary, theme.fg.secondary))
                               .accent(theme.accent)
                               .uri()
                         : ""
@@ -169,7 +175,16 @@ T.Popup {
     }
 
     contentItem: ColumnLayout {
+        id: menuContent
+        focus: true
         spacing: VLCStyle.dp(1, VLCStyle.scale)
+
+        function moveFocus(forward) {
+            const current = Window.activeFocusItem ?? menuContent
+            current.nextItemInFocusChain(forward).forceActiveFocus(Qt.TabFocusReason)
+        }
+        Keys.onDownPressed: moveFocus(true)
+        Keys.onUpPressed: moveFocus(false)
 
         // Main root view
         ColumnLayout {
@@ -375,7 +390,7 @@ T.Popup {
             MenuEntryRow {
                 text: qsTr("Open Extensions & Addons...")
                 iconPath: "qrc:///twotone/plugins.svg"
-                onClicked: { root.close(); Redesign.openSettings(11) }
+                onClicked: { root.close(); Redesign.openSettings(12) }
             }
         }
     }

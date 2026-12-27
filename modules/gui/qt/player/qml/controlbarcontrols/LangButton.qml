@@ -73,6 +73,7 @@ T.ToolButton {
 
     background: Widgets.AnimatedBackground {
         radius: VLCStyle.button_radius
+        border.color: root.visualFocus ? theme.visualFocus : "transparent"
         color: root.checked || (menuLoader.item?.visible ?? false) || root.hovered
                ? Qt.alpha(theme.fg.primary, 0.1) : "transparent"
     }
@@ -80,6 +81,7 @@ T.ToolButton {
     contentItem: Item {
         Image {
             anchors.centerIn: parent
+            opacity: (menuLoader.item?.visible ?? false) ? 1.0 : theme.fg.primary.a // SVG colors have no alpha
             width: VLCStyle.dp(18, VLCStyle.scale)
             height: VLCStyle.dp(18, VLCStyle.scale)
             sourceSize: Qt.size(width * 2, height * 2)
@@ -91,6 +93,7 @@ T.ToolButton {
 
     Loader {
         id: menuLoader
+        active: !root.paintOnly // the toolbar editor only draws the button
         sourceComponent: TracksMenu {
             id: menu
             parent: root

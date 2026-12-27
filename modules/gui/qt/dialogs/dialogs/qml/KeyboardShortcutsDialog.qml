@@ -73,9 +73,9 @@ T.Popup {
 
     background: Rectangle {
         radius: VLCStyle.dialog_radius
-        color: theme.palette.isDark ? "#131316" : "#F8F8FA"
+        color: theme.bg.primary
         border.width: 1
-        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
+        border.color: theme.border
     }
 
     // Active key capture overlay listener
@@ -291,7 +291,7 @@ T.Popup {
                 implicitWidth: Math.max(VLCStyle.dp(80, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
                 implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
                 background: Rectangle { radius: VLCStyle.button_radius; color: theme.accent }
-                contentItem: T.Label { text: qsTr("Done"); color: "#FFFFFF"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                contentItem: T.Label { text: qsTr("Done"); color: "#111111"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 onClicked: root.close()
             }
         }

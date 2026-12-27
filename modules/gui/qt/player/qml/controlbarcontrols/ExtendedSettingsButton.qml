@@ -55,6 +55,7 @@ T.ToolButton {
 
     background: Widgets.AnimatedBackground {
         radius: VLCStyle.button_radius
+        border.color: extdSettingsBtn.visualFocus ? theme.visualFocus : "transparent"
         color: extdSettingsBtn.hovered || extdSettingsBtn.checked
                ? Qt.alpha(theme.fg.primary, 0.1) : "transparent"
     }
@@ -62,6 +63,7 @@ T.ToolButton {
     contentItem: Item {
         Image {
             anchors.centerIn: parent
+            opacity: MainCtx.quickPrefsVisible ? 1.0 : theme.fg.primary.a // SVG colors have no alpha
             width: VLCStyle.dp(18, VLCStyle.scale)
             height: VLCStyle.dp(18, VLCStyle.scale)
             sourceSize: Qt.size(width * 2, height * 2)

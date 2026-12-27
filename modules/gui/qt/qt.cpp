@@ -108,6 +108,18 @@ extern "C" char **environ;
 #include "playlist/playlist_item.hpp"
 
 #include <vlc_interface.h>
+
+#if defined(__MINGW32__) && defined(__GLIBCXX__)
+#include <cxxabi.h>
+/* With emulated TLS, thread_local storage and thread_local destructors are two
+ * pthread keys, cleaned up in creation order. Storage would come first, so the
+ * destructors (QUnifiedTimer, pcre2) would read freed memory whenever a Qt
+ * thread exits, and the process then deadlocks on exit. Create theirs first. */
+__attribute__((constructor(101))) static void createThreadLocalDestructorKey()
+{
+    abi::__cxa_thread_atexit([](void *) {}, nullptr, nullptr);
+}
+#endif
 #include <vlc_plugin.h>
 #include <vlc_window.h>
 #include <vlc_player.h>

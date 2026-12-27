@@ -113,8 +113,7 @@ decltype (ControlbarProfileModel::m_defaults)
                                     ControlListModel::AUDIO_POPUP_BUTTON,
                                     ControlListModel::LANG_BUTTON,
                                     ControlListModel::EXTENDED_BUTTON,
-                                    ControlListModel::PLAYLIST_BUTTON,
-                                    ControlListModel::FULLSCREEN_BUTTON
+                                    ControlListModel::PLAYLIST_BUTTON
                                 }
                             }
                         }

@@ -100,7 +100,7 @@ FocusScope {
         radius: VLCStyle.dialog_radius
         color: theme.palette.isDark ? Qt.rgba(0.09, 0.09, 0.1, 0.94) : Qt.rgba(0.96, 0.96, 0.97, 0.96)
         border.width: 1
-        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+        border.color: theme.border
 
         RowLayout {
             id: pillRow
@@ -130,7 +130,7 @@ FocusScope {
 
                 contentItem: T.Label {
                     text: qsTr("Continue Watching")
-                    color: "#FFFFFF"
+                    color: "#111111"
                     font.pixelSize: VLCStyle.fontSize_small
                     font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter

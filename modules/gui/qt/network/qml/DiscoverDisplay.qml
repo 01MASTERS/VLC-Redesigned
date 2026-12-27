@@ -124,7 +124,7 @@ Widgets.PageLoader {
                         background: Rectangle { radius: VLCStyle.button_radius; color: sTheme.accent }
                         contentItem: T.Label {
                             text: qsTr("+ Add Network Stream")
-                            color: "#FFFFFF"
+                            color: "#111111"
                             font.weight: Font.DemiBold
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -193,7 +193,7 @@ Widgets.PageLoader {
                                 implicitWidth: Math.max(VLCStyle.dp(64, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
                                 implicitHeight: VLCStyle.dp(30, VLCStyle.scale)
                                 background: Rectangle { radius: VLCStyle.button_radius; color: parent.enabled ? sTheme.accent : Qt.rgba(1, 1, 1, 0.1) }
-                                contentItem: T.Label { text: qsTr("Play"); color: "#FFFFFF"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                contentItem: T.Label { text: qsTr("Play"); color: "#111111"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                 onClicked: MainPlaylistController.append(modelData.urls, true)
                             }
 

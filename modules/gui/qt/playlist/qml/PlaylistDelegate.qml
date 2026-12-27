@@ -282,9 +282,9 @@ T.Control {
 
                 Layout.fillWidth: true
 
-                font.weight: delegate.isCurrent ? Font.Bold : Font.DemiBold
+                font.weight: Font.Normal
                 text: delegate.title || qsTr("Unknown Title")
-                color: theme.fg.primary
+                color: delegate.isCurrent ? theme.accent : theme.fg.primary
             }
 
             Widgets.ListSubtitleLabel {

@@ -112,6 +112,9 @@ T.Pane {
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                // the shortcuts follow right after; the list only scrolls when the window is too short
+                Layout.preferredHeight: contentHeight
+                Layout.maximumHeight: contentHeight
 
                 clip: !fadingEdge.implicitClipping && (height < contentHeight)
                 focus: true
@@ -239,6 +242,99 @@ T.Pane {
                     }
                 }
             }
+
+            ColumnLayout {
+                id: quickLibraryShortcuts
+                Layout.fillWidth: true
+                spacing: VLCStyle.dp(2, VLCStyle.scale)
+
+                property int pinnedRev: 0
+                Connections {
+                    target: Redesign
+                    function onPinnedItemsChanged() { quickLibraryShortcuts.pinnedRev += 1 }
+                }
+
+                SideNavigationDelegate {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: VLCStyle.buttonHeightNavigationPane
+                    leftPadding: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
+                    rightPadding: root.safeAreaRightMargin
+                    iconTxt: VLCIcons.playlist
+                    text: qsTr("Playlists")
+                    showText: root.delegateShowText
+                    onClicked: History.push(["video", "playlists"])
+                }
+
+                SideNavigationDelegate {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: VLCStyle.buttonHeightNavigationPane
+                    leftPadding: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
+                    rightPadding: root.safeAreaRightMargin
+                    iconTxt: VLCIcons.time
+                    text: qsTr("Recent")
+                    showText: root.delegateShowText
+                    onClicked: History.push(["home", "continueWatching"])
+                }
+
+                Repeater {
+                    model: { void(quickLibraryShortcuts.pinnedRev); return Redesign.pinnedSidebarItems() }
+                    RowLayout {
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
+                        Layout.rightMargin: root.safeAreaRightMargin + VLCStyle.margin_xsmall
+                        spacing: VLCStyle.dp(4, VLCStyle.scale)
+
+                        SideNavigationDelegate {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: VLCStyle.buttonHeightNavigationPane
+                            iconTxt: VLCIcons.ic_fluent_folder_open_24_regular
+                            text: modelData.title || ""
+                            showText: root.delegateShowText
+                            onClicked: MainPlaylistController.append([Redesign.fileUrl(modelData.path)], true)
+                        }
+
+                        T.Button {
+                            implicitWidth: VLCStyle.dp(22, VLCStyle.scale)
+                            implicitHeight: VLCStyle.dp(22, VLCStyle.scale)
+                            padding: 0
+                            Accessible.name: qsTr("Unpin %1").arg(modelData.title)
+                            background: Rectangle { radius: VLCStyle.dp(4, VLCStyle.scale); color: parent.hovered ? Qt.rgba(0.9,0.2,0.2,0.2) : "transparent" }
+                            contentItem: T.Label { text: "\u00D7"; color: theme.fg.secondary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            onClicked: Redesign.removePinnedSidebarItem(index)
+                        }
+                    }
+                }
+
+                SideNavigationDelegate {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: VLCStyle.buttonHeightNavigationPane
+                    leftPadding: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
+                    rightPadding: root.safeAreaRightMargin
+                    iconTxt: VLCIcons.add
+                    text: qsTr("New playlist")
+                    showText: root.delegateShowText
+                    onClicked: Redesign.openNewPlaylistDialog()
+                }
+
+                SideNavigationDelegate {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: VLCStyle.buttonHeightNavigationPane
+                    leftPadding: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
+                    rightPadding: root.safeAreaRightMargin
+                    iconTxt: VLCIcons.add
+                    text: qsTr("Pin a folder")
+                    showText: root.delegateShowText
+                    onClicked: {
+                        const folder = Redesign.browseDirectory(qsTr("Pin a folder"), "")
+                        if (folder !== "")
+                            Redesign.addPinnedSidebarItem(folder.split("/").pop(), folder, "folder")
+                    }
+                }
+            }
+
+            Item { Layout.fillHeight: true }
 
             Loader {
                 id: loaderProgress
@@ -501,141 +597,6 @@ T.Pane {
                                         hoverHandler.blocking = true
                                 }
                             }
-                        }
-                    }
-                }
-            }
-
-            // Quick Shortcuts: Playlists, Recent, Pinned Folders/Playlists & + Add Item (Area 5)
-            ColumnLayout {
-                id: quickLibraryShortcuts
-                Layout.fillWidth: true
-                visible: root.delegateShowText
-                spacing: VLCStyle.dp(2, VLCStyle.scale)
-
-                property int pinnedRev: 0
-                Connections {
-                    target: Redesign
-                    function onPinnedItemsChanged() { quickLibraryShortcuts.pinnedRev += 1 }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
-                    Layout.rightMargin: root.safeAreaRightMargin + VLCStyle.margin_xsmall
-                    T.Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Library Shortcuts")
-                        color: theme.fg.secondary
-                        font.pixelSize: VLCStyle.dp(10, VLCStyle.scale)
-                        font.weight: Font.DemiBold
-                    }
-                    T.Button {
-                        padding: 0
-                        leftPadding: VLCStyle.dp(6, VLCStyle.scale)
-                        rightPadding: VLCStyle.dp(6, VLCStyle.scale)
-                        implicitWidth: implicitContentWidth + leftPadding + rightPadding
-                        implicitHeight: VLCStyle.dp(20, VLCStyle.scale)
-                        T.ToolTip.visible: hovered
-                        T.ToolTip.text: qsTr("New Playlist")
-                        background: Rectangle { radius: VLCStyle.dp(4, VLCStyle.scale); color: parent.hovered ? Qt.rgba(1,1,1,0.1) : "transparent" }
-                        contentItem: T.Label { text: "+ " + qsTr("Playlist"); color: theme.accent; font.pixelSize: VLCStyle.dp(10, VLCStyle.scale); font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                        onClicked: Redesign.openNewPlaylistDialog()
-                    }
-                }
-
-                SideNavigationDelegate {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: VLCStyle.dp(32, VLCStyle.scale)
-                    leftPadding: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
-                    rightPadding: root.safeAreaRightMargin
-                    iconTxt: VLCIcons.playlist
-                    text: qsTr("Playlists")
-                    showText: root.delegateShowText
-                    onClicked: History.push(["video", "playlists"])
-                }
-
-                SideNavigationDelegate {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: VLCStyle.dp(32, VLCStyle.scale)
-                    leftPadding: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
-                    rightPadding: root.safeAreaRightMargin
-                    iconTxt: VLCIcons.time
-                    text: qsTr("Recent")
-                    showText: root.delegateShowText
-                    onClicked: History.push(["home", "continueWatching"])
-                }
-
-                Repeater {
-                    model: { void(quickLibraryShortcuts.pinnedRev); return Redesign.pinnedSidebarItems() }
-                    RowLayout {
-                        required property var modelData
-                        required property int index
-                        Layout.fillWidth: true
-                        Layout.leftMargin: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
-                        Layout.rightMargin: root.safeAreaRightMargin + VLCStyle.margin_xsmall
-                        spacing: VLCStyle.dp(4, VLCStyle.scale)
-
-                        T.Button {
-                            Layout.fillWidth: true
-                            implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
-                            leftPadding: VLCStyle.dp(8, VLCStyle.scale)
-                            rightPadding: VLCStyle.dp(6, VLCStyle.scale)
-                            padding: 0
-                            hoverEnabled: true
-                            background: Rectangle {
-                                radius: VLCStyle.button_radius
-                                color: parent.hovered ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
-                            }
-                            contentItem: T.Label {
-                                text: "\uD83D\uDCCC  " + (modelData.title || "")
-                                color: theme.fg.primary
-                                font.pixelSize: VLCStyle.fontSize_small
-                                elide: Text.ElideRight
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            onClicked: {
-                                const p = String(modelData.path || "")
-                                if (p.startsWith("playlist:"))
-                                    History.push(["video", "playlists"])
-                                else if (p !== "")
-                                    MainPlaylistController.append([p], true)
-                            }
-                        }
-
-                        T.Button {
-                            implicitWidth: VLCStyle.dp(22, VLCStyle.scale)
-                            implicitHeight: VLCStyle.dp(22, VLCStyle.scale)
-                            padding: 0
-                            background: Rectangle { radius: VLCStyle.dp(4, VLCStyle.scale); color: parent.hovered ? Qt.rgba(0.9,0.2,0.2,0.2) : "transparent" }
-                            contentItem: T.Label { text: "\u00D7"; color: theme.fg.secondary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                            onClicked: Redesign.removePinnedSidebarItem(index)
-                        }
-                    }
-                }
-
-                T.Button {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: root.safeAreaLeftMargin + VLCStyle.margin_xsmall
-                    Layout.rightMargin: root.safeAreaRightMargin + VLCStyle.margin_xsmall
-                    implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
-                    hoverEnabled: true
-                    background: Rectangle {
-                        radius: VLCStyle.button_radius
-                        color: parent.hovered ? (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
-                    }
-                    contentItem: T.Label {
-                        text: qsTr("+ Add item")
-                        color: theme.fg.secondary
-                        font.pixelSize: VLCStyle.fontSize_small
-                        horizontalAlignment: Text.AlignLeft
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        const folder = Redesign.browseDirectory(qsTr("Pin Folder to Sidebar"), "")
-                        if (folder !== "") {
-                            const name = Redesign.folderDisplayName(folder) || folder
-                            Redesign.addPinnedSidebarItem(name, folder, "folder")
                         }
                     }
                 }

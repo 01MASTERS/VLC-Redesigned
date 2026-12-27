@@ -54,6 +54,11 @@ T.Popup {
         colorSet: ColorContext.Window
     }
 
+    PlaylistListModel {
+        id: queue
+        playlist: MainPlaylistController.playlist
+    }
+
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
@@ -84,8 +89,17 @@ T.Popup {
                 subPath: sub,
                 matched: sub !== ""
             }]
-        } else {
+        } else if (targetScope === 1) {
             batchPairs = Redesign.listFolderVideosAndSubtitles(folderPath)
+        } else {
+            const pairs = []
+            for (let i = 0; i < queue.count; ++i) {
+                const mrl = queue.itemAt(i).url.toString()
+                const pair = Redesign.listFolderVideosAndSubtitles(mrl).find((p) => p.videoMrl === mrl)
+                if (pair)
+                    pairs.push(pair)
+            }
+            batchPairs = pairs
         }
     }
 
@@ -109,9 +123,9 @@ T.Popup {
 
     background: Rectangle {
         radius: VLCStyle.dialog_radius
-        color: theme.palette.isDark ? "#141416" : "#F7F7F9"
+        color: theme.bg.primary
         border.width: 1
-        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
+        border.color: theme.border
     }
 
     contentItem: ColumnLayout {
@@ -164,87 +178,18 @@ T.Popup {
             Layout.fillWidth: true
             spacing: VLCStyle.dp(12, VLCStyle.scale)
 
-            Rectangle {
+            Widgets.SegmentedControl {
                 Layout.fillWidth: true
-                implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-                radius: VLCStyle.button_radius
-                color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 3
-                    spacing: 3
-                    Repeater {
-                        model: [
-                            { label: qsTr("To This File"), idx: 0 },
-                            { label: qsTr("To This Folder"), idx: 1 },
-                            { label: qsTr("To This Playlist"), idx: 2 }
-                        ]
-                        T.Button {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            padding: 0
-                            readonly property bool sel: root.targetScope === modelData.idx
-                            background: Rectangle {
-                                radius: VLCStyle.dp(4, VLCStyle.scale)
-                                color: parent.sel ? theme.accent : "transparent"
-                            }
-                            contentItem: T.Label {
-                                text: parent.modelData.label
-                                color: parent.sel ? "#FFFFFF" : theme.fg.primary
-                                font.pixelSize: VLCStyle.fontSize_small
-                                font.weight: parent.sel ? Font.DemiBold : Font.Normal
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            onClicked: {
-                                root.targetScope = modelData.idx
-                                root.refreshBatchPairs()
-                            }
-                        }
-                    }
-                }
+                model: [{ text: qsTr("To This File"), value: 0 }, { text: qsTr("To This Folder"), value: 1 }, { text: qsTr("To The Queue"), value: 2 }]
+                value: root.targetScope
+                onActivated: (scope) => { root.targetScope = scope; root.refreshBatchPairs() }
             }
 
-            Rectangle {
+            Widgets.SegmentedControl {
                 Layout.fillWidth: true
-                implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-                radius: VLCStyle.button_radius
-                color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 3
-                    spacing: 3
-                    Repeater {
-                        model: [
-                            { label: qsTr("From Computer"), idx: 0 },
-                            { label: qsTr("OpenSubtitles"), idx: 1 },
-                            { label: qsTr("From Link..."), idx: 2 }
-                        ]
-                        T.Button {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            padding: 0
-                            readonly property bool sel: root.sourceMode === modelData.idx
-                            background: Rectangle {
-                                radius: VLCStyle.dp(4, VLCStyle.scale)
-                                color: parent.sel ? theme.accent : "transparent"
-                            }
-                            contentItem: T.Label {
-                                text: parent.modelData.label
-                                color: parent.sel ? "#FFFFFF" : theme.fg.primary
-                                font.pixelSize: VLCStyle.fontSize_small
-                                font.weight: parent.sel ? Font.DemiBold : Font.Normal
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            onClicked: root.sourceMode = modelData.idx
-                        }
-                    }
-                }
+                model: [{ text: qsTr("From Computer"), value: 0 }, { text: qsTr("From OpenSubtitles"), value: 1 }, { text: qsTr("From Link"), value: 2 }]
+                value: root.sourceMode
+                onActivated: (mode) => root.sourceMode = mode
             }
         }
 
@@ -266,14 +211,14 @@ T.Popup {
                         Layout.fillWidth: true
                         text: root.targetScope === 0
                               ? qsTr("Pair subtitle file directly with the active video")
-                              : qsTr("Folder: %1").arg(root.folderPath)
+                              : root.targetScope === 1 ? qsTr("Folder: %1").arg(root.folderPath) : qsTr("%1 videos in the queue").arg(root.batchPairs.length)
                         color: theme.fg.secondary
                         font.pixelSize: VLCStyle.fontSize_small
                         elide: Text.ElideMiddle
                     }
 
-                    Widgets.ButtonExt {
-                        visible: root.targetScope !== 0
+                    Widgets.PanelButton {
+                        visible: root.targetScope === 1
                         text: qsTr("Choose Folder...")
                         onClicked: {
                             const chosen = Redesign.browseDirectory(qsTr("Select Media Folder"), root.folderPath)
@@ -284,7 +229,7 @@ T.Popup {
                         }
                     }
 
-                    Widgets.ButtonExt {
+                    Widgets.PanelButton {
                         text: qsTr("Auto-Match")
                         onClicked: root.refreshBatchPairs()
                     }
@@ -348,7 +293,7 @@ T.Popup {
                                         elide: Text.ElideRight
                                     }
 
-                                    Widgets.ButtonExt {
+                                    Widgets.PanelButton {
                                         implicitHeight: VLCStyle.dp(28, VLCStyle.scale)
                                         text: qsTr("Browse...")
                                         onClicked: {
@@ -402,7 +347,7 @@ T.Popup {
                         implicitWidth: Math.max(VLCStyle.dp(74, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
                         implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
                         background: Rectangle { radius: VLCStyle.button_radius; color: theme.accent }
-                        contentItem: T.Label { text: qsTr("Search"); color: "#FFFFFF"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        contentItem: T.Label { text: qsTr("Search"); color: "#111111"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         onClicked: {
                             root.onlineBusy = true
                             root.onlineStatus = qsTr("Searching OpenSubtitles...")
@@ -461,7 +406,7 @@ T.Popup {
                                 background: Rectangle { radius: VLCStyle.button_radius; color: theme.accent }
                                 contentItem: T.Label {
                                     text: qsTr("Download & Attach")
-                                    color: "#FFFFFF"
+                                    color: "#111111"
                                     font.pixelSize: VLCStyle.fontSize_small
                                     font.weight: Font.DemiBold
                                     horizontalAlignment: Text.AlignHCenter
@@ -509,7 +454,7 @@ T.Popup {
 
             Item { Layout.fillWidth: true }
 
-            Widgets.ButtonExt {
+            Widgets.PanelButton {
                 implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
                 text: qsTr("Cancel")
                 onClicked: root.close()
@@ -524,7 +469,7 @@ T.Popup {
                 background: Rectangle { radius: VLCStyle.button_radius; color: theme.accent }
                 contentItem: T.Label {
                     text: root.sourceMode === 2 ? qsTr("Attach Subtitle") : qsTr("Apply Subtitles")
-                    color: "#FFFFFF"
+                    color: "#111111"
                     font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter

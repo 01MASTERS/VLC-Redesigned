@@ -421,7 +421,7 @@ FocusScope {
 
                     postprocess: true
                     tint: bgtheme.palette.isDark ? "black" : "white"
-                    tintStrength: 0.5
+                    tintStrength: 0.7
                     backgroundColor: bgtheme.bg.primary
 
                     readonly property ColorContext colorContext: ColorContext {
@@ -619,7 +619,7 @@ FocusScope {
                             Layout.maximumHeight: centerContent.height
                             Layout.alignment: Qt.AlignHCenter
 
-                            readonly property real sizeConstant: 2.7182
+                            readonly property real sizeConstant: 1.7
 
                             Image {
                                 id: cover
@@ -1031,7 +1031,7 @@ FocusScope {
         }
 
         // TODO: Make TopBar a Control and use background
-        Widgets.AcrylicBackground {
+        Rectangle {
             id: topBarAcrylicBg
 
             z: -1
@@ -1048,7 +1048,7 @@ FocusScope {
                 }
             }
 
-            tintColor: windowTheme.bg.primary
+            color: windowTheme.bg.secondary
 
             visible: MainCtx.pinVideoControls || (MainCtx.hasEmbededVideo && !rootPlayer.displayFadeRectangles)
         }
@@ -1142,7 +1142,7 @@ FocusScope {
             bottomPadding: 0
 
             background: Rectangle {
-                color: windowTheme.bg.primary.alpha(0.8)
+                color: windowTheme.bg.primary
             }
 
             view.fadingEdge.pixelAlignedForDPR: !controlBar.visible
@@ -1450,7 +1450,7 @@ FocusScope {
 
         rightPadding: VLCStyle.applicationHorizontalMargin
         leftPadding: VLCStyle.applicationHorizontalMargin
-        bottomPadding: VLCStyle.applicationVerticalMargin + VLCStyle.margin_xsmall
+        bottomPadding: VLCStyle.applicationVerticalMargin + (_singleRowMode ? 0 : VLCStyle.margin_xsmall)
 
         textPosition: (MainCtx.pinVideoControls)
                       ? ControlBar.TimeTextPosition.LeftRightSlider
@@ -1499,14 +1499,14 @@ FocusScope {
                     return 0.6
                 } else if ((Window.visibility === Window.FullScreen) && MainCtx.hasEmbededVideo) {
                     return MainCtx.pinOpacity
-                } else if (AcrylicController.enabled || !MainCtx.hasEmbededVideo) {
+                } else if (!MainCtx.hasEmbededVideo && !MainCtx.pinVideoControls) {
                     return 0.7
                 } else {
                     return 1.0
                 }
             }
 
-            color: windowTheme.bg.primary
+            color: windowTheme.bg.secondary
         }
 
         FadeControllerStateGroup {

@@ -15,4 +15,5 @@ QtObject {
         ml: MediaLib
     }
     function createPlaylist(name, items) { plObj.create(name, items) }
+    function playId(itemId) { MediaLib.addAndPlay(itemId) }
 }

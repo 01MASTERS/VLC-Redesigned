@@ -33,338 +33,216 @@ T.Popup {
     focus: true
     closePolicy: T.Popup.NoAutoClose
 
-    width: Math.min(parent ? parent.width * 0.86 : 740, VLCStyle.dp(740, VLCStyle.scale))
-    height: Math.min(parent ? parent.height * 0.88 : 560, VLCStyle.dp(560, VLCStyle.scale))
+    width: Math.min(parent ? parent.width * 0.92 : 0, VLCStyle.dp(720, VLCStyle.scale))
+    height: Math.min(parent ? parent.height * 0.92 : 0, VLCStyle.dp(500, VLCStyle.scale))
     anchors.centerIn: parent
     padding: VLCStyle.dp(24, VLCStyle.scale)
 
-    property int step: 0 // 0=Media & Privacy, 1=Theme & Accent, 2=Shortcuts & Finish
-    property string chosenVideoDir: Redesign.defaultVideosFolder()
-    property bool metadataNetAccess: false
+    property int step: 0
+    property string mediaFolder: Redesign.defaultVideosFolder()
+    property bool fetchMetadata: false
 
     readonly property ColorContext colorContext: ColorContext {
         id: theme
         colorSet: ColorContext.Window
     }
 
-    T.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.78) }
+    function finish() {
+        MainCtx.completeFirstrun()
+        close()
+    }
+
+    function next() {
+        if (step === 0) {
+            Redesign.setConfigBool("metadata-network-access", fetchMetadata)
+            if (mediaFolder !== "")
+                Redesign.addMediaLibraryFolder(mediaFolder)
+        }
+        if (step < 2)
+            step++
+        else
+            finish()
+    }
+
+    T.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.7) }
 
     background: Rectangle {
         radius: VLCStyle.dialog_radius
-        color: theme.palette.isDark ? "#121215" : "#F8F8FA"
+        color: theme.bg.primary
         border.width: 1
-        border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
+        border.color: theme.border
+    }
+
+    component Body : T.Label {
+        color: theme.fg.secondary
+        font.pixelSize: VLCStyle.fontSize_normal
+        wrapMode: Text.WordWrap
+    }
+
+    component Title : T.Label {
+        Layout.alignment: Qt.AlignHCenter
+        color: theme.fg.primary
+        font.pixelSize: VLCStyle.fontSize_xlarge
     }
 
     contentItem: ColumnLayout {
         spacing: VLCStyle.dp(16, VLCStyle.scale)
 
-        // Header with Cone & Step Indicator
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VLCStyle.dp(12, VLCStyle.scale)
-
-            Widgets.BannerCone { color: theme.accent }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-                T.Label {
-                    text: qsTr("Welcome to VLC")
-                    color: theme.fg.primary
-                    font.pixelSize: VLCStyle.fontSize_xxlarge
-                    font.weight: Font.Bold
-                }
-                T.Label {
-                    text: qsTr("Step %1 of 3 \u2014 %2").arg(root.step + 1).arg(
-                        root.step === 0 ? qsTr("Library & Privacy")
-                                        : (root.step === 1 ? qsTr("Theme & Accent") : qsTr("Essential Shortcuts"))
-                    )
-                    color: theme.fg.secondary
-                    font.pixelSize: VLCStyle.fontSize_small
-                }
-            }
-        }
-
-        // Progress Pills
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: VLCStyle.dp(8, VLCStyle.scale)
-            Repeater {
-                model: 3
-                Rectangle {
-                    required property int index
-                    Layout.fillWidth: true
-                    height: 4
-                    radius: 2
-                    color: index <= root.step ? theme.accent : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.1))
-                }
-            }
-        }
-
-        // Step Stack
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: root.step
 
-            // STEP 0: FOLDER SELECTION & PRIVACY
-            ColumnLayout {
-                spacing: VLCStyle.dp(14, VLCStyle.scale)
+            Item {
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, VLCStyle.dp(440, VLCStyle.scale))
+                    spacing: VLCStyle.dp(14, VLCStyle.scale)
 
-                T.Label {
-                    text: qsTr("Set up your default media folder")
-                    color: theme.fg.primary
-                    font.pixelSize: VLCStyle.fontSize_large
-                    font.weight: Font.DemiBold
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: VLCStyle.dp(56, VLCStyle.scale)
-                    radius: VLCStyle.card_radius
-                    color: theme.palette.isDark ? "#19191D" : "#EFEFF3"
-                    border.width: 1
-                    border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
-
+                    Image {
+                        Layout.alignment: Qt.AlignHCenter
+                        sourceSize: Qt.size(0, VLCStyle.dp(84, VLCStyle.scale))
+                        source: SVGColorImage.colorize("qrc:///misc/cone.svg").accent(theme.accent).uri()
+                    }
+                    Title { text: qsTr("Welcome to VLC!") }
+                    Body {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("VLC is a free and open source multimedia player that plays most multimedia files as well as DVDs, Audio CDs, VCDs, and various streaming protocols.")
+                    }
+                    Body {
+                        Layout.topMargin: VLCStyle.dp(10, VLCStyle.scale)
+                        text: qsTr("Choose a media folder to get started with")
+                    }
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: VLCStyle.dp(12, VLCStyle.scale)
-                        spacing: VLCStyle.dp(10, VLCStyle.scale)
-                        T.Label {
+                        Layout.fillWidth: true
+                        Widgets.TextFieldExt {
                             Layout.fillWidth: true
-                            text: root.chosenVideoDir !== "" ? root.chosenVideoDir : qsTr("No folder selected")
-                            color: theme.fg.primary
-                            font.pixelSize: VLCStyle.fontSize_small
-                            elide: Text.ElideMiddle
+                            readOnly: true
+                            font.pixelSize: VLCStyle.fontSize_normal
+                            text: root.mediaFolder
+                            Accessible.name: qsTr("Media folder")
                         }
-                        Widgets.ButtonExt {
-                            text: qsTr("Choose Folder...")
+                        Widgets.PanelButton {
+                            text: qsTr("Browse")
                             onClicked: {
-                                const d = Redesign.browseDirectory(qsTr("Select Videos Folder"), root.chosenVideoDir)
-                                if (d !== "")
-                                    root.chosenVideoDir = d
+                                const folder = Redesign.browseDirectory(qsTr("Choose a media folder"), root.mediaFolder)
+                                if (folder !== "")
+                                    root.mediaFolder = folder
                             }
                         }
                     }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: VLCStyle.dp(66, VLCStyle.scale)
-                    radius: VLCStyle.card_radius
-                    color: theme.palette.isDark ? "#19191D" : "#EFEFF3"
-                    border.width: 1
-                    border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
-
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: VLCStyle.dp(12, VLCStyle.scale)
-                        spacing: VLCStyle.dp(12, VLCStyle.scale)
-
-                        ColumnLayout {
+                        Layout.fillWidth: true
+                        Body {
+                            id: metadataLabel
                             Layout.fillWidth: true
-                            spacing: 2
-                            T.Label {
-                                text: qsTr("Allow automatic album art & media metadata lookup")
-                                color: theme.fg.primary
-                                font.pixelSize: VLCStyle.fontSize_normal
-                                font.weight: Font.Medium
-                            }
-                            T.Label {
-                                text: qsTr("When off, VLC stays 100% offline with zero network queries for media tags.")
-                                color: theme.fg.secondary
-                                font.pixelSize: VLCStyle.fontSize_small
-                            }
+                            text: qsTr("Fetch titles and cover art from the internet")
                         }
-
                         Widgets.SwitchExt {
-                            checked: root.metadataNetAccess
-                            onToggled: root.metadataNetAccess = checked
+                            Accessible.name: metadataLabel.text
+                            checked: root.fetchMetadata
+                            onToggled: root.fetchMetadata = checked
                         }
                     }
                 }
-
-                Item { Layout.fillHeight: true }
             }
 
-            // STEP 1: THEME & ACCENT COLORS WITH LIVE PREVIEW
-            ColumnLayout {
-                spacing: VLCStyle.dp(14, VLCStyle.scale)
+            Item {
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, VLCStyle.dp(440, VLCStyle.scale))
+                    spacing: VLCStyle.dp(20, VLCStyle.scale)
 
-                T.Label {
-                    text: qsTr("Choose your look & accent color")
-                    color: theme.fg.primary
-                    font.pixelSize: VLCStyle.fontSize_large
-                    font.weight: Font.DemiBold
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: VLCStyle.dp(8, VLCStyle.scale)
-                    Repeater {
-                        model: [
-                            { label: qsTr("Dark (Recommended)"), idx: 2 },
-                            { label: qsTr("Light"), idx: 1 },
-                            { label: qsTr("System"), idx: 0 }
-                        ]
-                        T.Button {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: VLCStyle.dp(38, VLCStyle.scale)
-                            readonly property bool sel: MainCtx.colorScheme.currentIndex === modelData.idx
-                            background: Rectangle {
-                                radius: VLCStyle.button_radius
-                                color: parent.sel ? theme.accent : (theme.palette.isDark ? "#1B1B20" : "#EAEAEF")
-                            }
-                            contentItem: T.Label {
-                                text: modelData.label
-                                color: parent.sel ? "#FFFFFF" : theme.fg.primary
-                                font.weight: Font.DemiBold
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            onClicked: MainCtx.colorScheme.currentIndex = modelData.idx
-                        }
+                    Title { text: qsTr("Choose your look.") }
+                    Widgets.SegmentedControl {
+                        Layout.fillWidth: true
+                        implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
+                        model: [{ text: qsTr("Dark"), value: 2 }, { text: qsTr("Light"), value: 1 }, { text: qsTr("System"), value: 0 }]
+                        value: MainCtx.colorScheme.currentIndex
+                        onActivated: (index) => MainCtx.colorScheme.currentIndex = index
                     }
-                }
-
-                RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    spacing: VLCStyle.dp(10, VLCStyle.scale)
-                    Repeater {
-                        model: MainCtx.accentColors
-                        T.Button {
-                            required property var modelData
-                            required property int index
-                            implicitWidth: VLCStyle.dp(34, VLCStyle.scale)
-                            implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-                            padding: 0
-                            T.ToolTip.visible: hovered
-                            T.ToolTip.text: modelData.name
-                            background: Rectangle {
-                                radius: width / 2
-                                color: modelData.hex
-                                border.width: MainCtx.accentColorIndex === index ? 3 : 1
-                                border.color: MainCtx.accentColorIndex === index ? "#FFFFFF" : Qt.rgba(0, 0, 0, 0.25)
-                            }
-                            onClicked: MainCtx.accentColorIndex = index
-                        }
-                    }
-                }
-
-                // Live Player Control Preview Pill
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: VLCStyle.dp(62, VLCStyle.scale)
-                    radius: VLCStyle.card_radius
-                    color: theme.palette.isDark ? "#0D0D0F" : "#FFFFFF"
-                    border.width: 1
-                    border.color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.12)
-
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: VLCStyle.dp(14, VLCStyle.scale)
-                        spacing: VLCStyle.dp(12, VLCStyle.scale)
-
-                        Rectangle {
-                            width: VLCStyle.playButton_width
-                            height: VLCStyle.playButton_height
-                            radius: VLCStyle.playButton_radius
-                            color: theme.accent
-                            Widgets.IconLabel {
-                                anchors.centerIn: parent
-                                text: VLCIcons.play
-                                color: "#FFFFFF"
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: VLCStyle.dp(10, VLCStyle.scale)
+                        Repeater {
+                            model: MainCtx.accentColors
+                            T.AbstractButton {
+                                required property var modelData
+                                required property int index
+                                implicitWidth: VLCStyle.dp(30, VLCStyle.scale)
+                                implicitHeight: implicitWidth
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: modelData.name
+                                background: Rectangle {
+                                    radius: VLCStyle.button_radius
+                                    color: modelData.hex
+                                    border.width: MainCtx.accentColorIndex === index || visualFocus ? 2 : 0
+                                    border.color: theme.fg.primary
+                                }
+                                onClicked: MainCtx.accentColorIndex = index
                             }
                         }
-
-                        T.Label { text: "04:18"; color: theme.fg.primary; font.pixelSize: VLCStyle.fontSize_small }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            height: VLCStyle.seekbar_height
-                            radius: VLCStyle.seekbar_radius
-                            color: theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.14)
-                            Rectangle {
-                                width: parent.width * 0.48
-                                height: parent.height
-                                radius: parent.radius
-                                color: theme.accent
-                            }
-                        }
-
-                        T.Label { text: "24:00"; color: theme.fg.primary; font.pixelSize: VLCStyle.fontSize_small }
                     }
                 }
-
-                Item { Layout.fillHeight: true }
             }
 
-            // STEP 2: SHORTCUT CHEAT SHEET
             ColumnLayout {
-                spacing: VLCStyle.dp(12, VLCStyle.scale)
+                spacing: VLCStyle.dp(18, VLCStyle.scale)
 
-                T.Label {
-                    text: qsTr("Handy keyboard shortcuts to fly through playback")
-                    color: theme.fg.primary
-                    font.pixelSize: VLCStyle.fontSize_large
-                    font.weight: Font.DemiBold
-                }
+                Title { text: qsTr("Learn the basic keyboard shortcuts.") }
 
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
-                    columnSpacing: VLCStyle.dp(14, VLCStyle.scale)
-                    rowSpacing: VLCStyle.dp(10, VLCStyle.scale)
+                    columnSpacing: VLCStyle.dp(40, VLCStyle.scale)
+                    rowSpacing: VLCStyle.dp(12, VLCStyle.scale)
 
                     Repeater {
+                        // `options` are VLC hotkey settings, so the actual bindings are shown
                         model: [
-                            { key: "Space", desc: qsTr("Play / Pause") },
-                            { key: "F / F11", desc: qsTr("Toggle Fullscreen") },
-                            { key: "Ctrl + E", desc: qsTr("Quick Preferences Drawer") },
-                            { key: "Ctrl + L", desc: qsTr("Queue / Bookmarks / Chapters") },
-                            { key: "Ctrl + B", desc: qsTr("Add Bookmark at Current Time") },
-                            { key: "Ctrl + \\", desc: qsTr("Hide / Show Player UI") },
-                            { key: "Ctrl + P", desc: qsTr("Open Settings") },
-                            { key: "Ctrl + N", desc: qsTr("Open Network Stream") }
+                            { text: qsTr("Play / Pause"), options: ["key-play-pause"] },
+                            { text: qsTr("Toggle Fullscreen"), options: ["key-toggle-fullscreen"] },
+                            { text: qsTr("Seek Backward / Forward"), options: ["key-jump-extrashort", "key-jump+extrashort"] },
+                            { text: qsTr("Increase / Decrease Volume"), options: ["key-vol-up", "key-vol-down"] },
+                            { text: qsTr("Previous / Next Item"), options: ["key-prev", "key-next"] },
+                            { text: qsTr("Next Frame"), options: ["key-frame-next"] },
+                            { text: qsTr("Cycle Subtitle Track"), options: ["key-subtitle-track"] },
+                            { text: qsTr("Cycle Audio Track"), options: ["key-audio-track"] },
+                            { text: qsTr("Take a Snapshot"), options: ["key-snapshot"] },
+                            { text: qsTr("Record"), options: ["key-record"] },
+                            { text: qsTr("Show / Hide Queue"), keys: ["Ctrl+L"] },
+                            { text: qsTr("Quick Preferences"), keys: ["Ctrl+E"] }
                         ]
 
-                        Rectangle {
+                        RowLayout {
+                            id: shortcut
                             required property var modelData
+                            // several bindings are tab separated: the first is enough here
+                            readonly property var keys: modelData.keys
+                                                        ?? modelData.options.map((o) => Redesign.getConfigString(o).split("\t")[0]).filter((k) => k !== "")
                             Layout.fillWidth: true
-                            implicitHeight: VLCStyle.dp(42, VLCStyle.scale)
-                            radius: VLCStyle.button_radius
-                            color: theme.palette.isDark ? "#19191D" : "#EFEFF3"
+                            Layout.preferredWidth: 1
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: VLCStyle.dp(10, VLCStyle.scale)
-                                anchors.rightMargin: VLCStyle.dp(10, VLCStyle.scale)
-                                spacing: VLCStyle.dp(8, VLCStyle.scale)
-
+                            Body { Layout.fillWidth: true; text: shortcut.modelData.text }
+                            Repeater {
+                                model: shortcut.keys
                                 Rectangle {
-                                    radius: VLCStyle.dp(4, VLCStyle.scale)
-                                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
-                                    border.width: 1
-                                    border.color: theme.accent
-                                    implicitWidth: keyCapTxt.implicitWidth + VLCStyle.dp(12, VLCStyle.scale)
+                                    required property string modelData
+                                    radius: VLCStyle.button_radius
+                                    color: Qt.alpha(theme.fg.primary, 0.05)
+                                    border.color: Qt.alpha(theme.fg.primary, 0.25)
+                                    implicitWidth: Math.max(implicitHeight, key.implicitWidth + VLCStyle.dp(12, VLCStyle.scale))
                                     implicitHeight: VLCStyle.dp(24, VLCStyle.scale)
                                     T.Label {
-                                        id: keyCapTxt
+                                        id: key
                                         anchors.centerIn: parent
-                                        text: modelData.key
-                                        color: theme.accent
+                                        text: ({ "Left": "\u2190", "Right": "\u2192", "Up": "\u2191", "Down": "\u2193" })[parent.modelData]
+                                              ?? (parent.modelData.length === 1 ? parent.modelData.toUpperCase() : parent.modelData)
+                                        color: theme.fg.primary
                                         font.pixelSize: VLCStyle.fontSize_small
-                                        font.weight: Font.Bold
                                     }
-                                }
-
-                                T.Label {
-                                    Layout.fillWidth: true
-                                    text: modelData.desc
-                                    color: theme.fg.primary
-                                    font.pixelSize: VLCStyle.fontSize_small
                                 }
                             }
                         }
@@ -375,52 +253,21 @@ T.Popup {
             }
         }
 
-        // Bottom Controls
         RowLayout {
             Layout.fillWidth: true
-            spacing: VLCStyle.dp(10, VLCStyle.scale)
+            spacing: VLCStyle.dp(8, VLCStyle.scale)
 
-            Widgets.ButtonExt {
-                visible: root.step > 0
-                text: qsTr("Back")
-                onClicked: root.step -= 1
+            Body {
+                Layout.fillWidth: true
+                text: root.step === 2 ? qsTr("Find the full list in the menu.") : ""
             }
-
-            Item { Layout.fillWidth: true }
-
-            Widgets.ButtonExt {
-                text: qsTr("Skip")
-                onClicked: { MainCtx.completeFirstrun(); root.close() }
+            Widgets.PanelButton {
+                text: root.step === 0 ? qsTr("Skip") : qsTr("Back")
+                onClicked: if (root.step === 0) root.finish(); else root.step--
             }
-
-            T.Button {
-                padding: 0
-                leftPadding: VLCStyle.dp(18, VLCStyle.scale)
-                rightPadding: VLCStyle.dp(18, VLCStyle.scale)
-                implicitWidth: Math.max(VLCStyle.dp(92, VLCStyle.scale), implicitContentWidth + leftPadding + rightPadding)
-                implicitHeight: VLCStyle.dp(36, VLCStyle.scale)
-                background: Rectangle { radius: VLCStyle.button_radius; color: theme.accent }
-                contentItem: T.Label {
-                    text: root.step < 2 ? qsTr("Next") : qsTr("Start Using VLC")
-                    color: "#FFFFFF"
-                    font.weight: Font.DemiBold
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                onClicked: {
-                    if (root.step === 0) {
-                        Redesign.setConfigBool("metadata-network-access", root.metadataNetAccess)
-                        if (root.chosenVideoDir !== "")
-                            Redesign.addMediaLibraryFolder(root.chosenVideoDir)
-                        Redesign.recordFolderVisit(root.chosenVideoDir)
-                    }
-                    if (root.step < 2) {
-                        root.step += 1
-                    } else {
-                        MainCtx.completeFirstrun()
-                        root.close()
-                    }
-                }
+            Widgets.ActionButtonPrimary {
+                text: root.step < 2 ? qsTr("Next") : qsTr("Finish")
+                onClicked: root.next()
             }
         }
     }

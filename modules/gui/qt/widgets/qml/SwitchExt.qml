@@ -21,10 +21,11 @@ import QtQuick.Templates as T
 
 import VLC.Style
 
+// Rectangular [ON][#] / [#][OFF] switch
 T.Switch {
     id: control
 
-    implicitWidth: VLCStyle.dp(38, VLCStyle.scale)
+    implicitWidth: VLCStyle.dp(44, VLCStyle.scale)
     implicitHeight: VLCStyle.dp(20, VLCStyle.scale)
     hoverEnabled: true
 
@@ -37,35 +38,35 @@ T.Switch {
     }
 
     indicator: Rectangle {
-        x: control.leftPadding
-        y: (control.height - height) / 2
-        width: VLCStyle.dp(38, VLCStyle.scale)
-        height: VLCStyle.dp(20, VLCStyle.scale)
-        radius: height / 2
+        anchors.fill: parent
+        radius: VLCStyle.dp(3, VLCStyle.scale)
         opacity: control.enabled ? 1.0 : 0.45
+        color: control.checked ? Qt.alpha(theme.accent, 0.25) : Qt.alpha(theme.fg.primary, 0.08)
+        border.width: control.visualFocus ? 1 : 0
+        border.color: theme.visualFocus
 
-        color: control.checked
-               ? theme.accent
-               : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0.2))
-        border.width: control.visualFocus ? 2 : 1
-        border.color: control.visualFocus ? theme.visualFocus
-                                          : (control.checked ? theme.accent : (theme.palette.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)))
-
-        Behavior on color {
-            ColorAnimation { duration: 120 }
+        T.Label {
+            x: control.checked ? 0 : parent.width - width
+            width: parent.width - thumb.width
+            height: parent.height
+            text: control.checked ? qsTr("ON") : qsTr("OFF")
+            color: control.checked ? theme.accent : theme.fg.secondary
+            font.pixelSize: VLCStyle.dp(9, VLCStyle.scale)
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            Accessible.ignored: true
         }
 
         Rectangle {
             id: thumb
-            x: control.checked ? (parent.width - width - 3) : 3
-            y: (parent.height - height) / 2
-            width: parent.height - 6
-            height: parent.height - 6
-            radius: height / 2
-            color: "#FFFFFF"
+            x: control.checked ? parent.width - width : 0
+            width: VLCStyle.dp(18, VLCStyle.scale)
+            height: parent.height
+            radius: parent.radius
+            color: control.checked ? theme.accent : Qt.alpha(theme.fg.primary, 0.4)
 
             Behavior on x {
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: VLCStyle.duration_short; easing.type: Easing.OutCubic }
             }
         }
     }

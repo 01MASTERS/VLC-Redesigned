@@ -38,6 +38,7 @@ T.Popup {
     padding: VLCStyle.dp(10, VLCStyle.scale)
 
     onAboutToShow: activeTab = initialTab
+    onOpened: forceActiveFocus() // or Escape goes to the player
 
     readonly property ColorContext colorContext: ColorContext {
         id: theme
@@ -45,7 +46,7 @@ T.Popup {
     }
 
     background: Rectangle {
-        color: theme.palette.isDark ? "#151515" : theme.bg.secondary
+        color: theme.bg.primary
         radius: VLCStyle.card_radius
         border.width: VLCStyle.border
         border.color: theme.palette.isDark ? "#282828" : theme.border
@@ -55,55 +56,6 @@ T.Popup {
             blurRadius: VLCStyle.dp(24, VLCStyle.scale)
             opacity: 0.5
             color: Qt.rgba(0, 0, 0, 0.75)
-        }
-    }
-
-    component TabHeaderButton: T.TabButton {
-        id: tabBtn
-        property string tabId: ""
-        property string iconPath: ""
-        readonly property bool isCurrent: root.activeTab === tabId
-
-        implicitHeight: VLCStyle.dp(34, VLCStyle.scale)
-        Layout.fillWidth: true
-        hoverEnabled: true
-        onClicked: root.activeTab = tabId
-
-        background: Item {
-            Rectangle {
-                anchors.bottom: parent.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: VLCStyle.dp(2, VLCStyle.scale)
-                radius: 1
-                color: tabBtn.isCurrent ? theme.accent : "transparent"
-            }
-        }
-
-        contentItem: Row {
-            anchors.centerIn: parent
-            spacing: VLCStyle.dp(6, VLCStyle.scale)
-
-            Image {
-                visible: tabBtn.iconPath !== ""
-                anchors.verticalCenter: parent.verticalCenter
-                width: VLCStyle.dp(14, VLCStyle.scale)
-                height: VLCStyle.dp(14, VLCStyle.scale)
-                sourceSize: Qt.size(width * 2, height * 2)
-                source: tabBtn.iconPath !== ""
-                        ? SVGColorImage.colorize(tabBtn.iconPath)
-                              .color1(tabBtn.isCurrent ? theme.fg.primary : theme.fg.secondary)
-                              .uri()
-                        : ""
-            }
-
-            T.Label {
-                anchors.verticalCenter: parent.verticalCenter
-                text: tabBtn.text
-                color: tabBtn.isCurrent ? theme.fg.primary : theme.fg.secondary
-                font.pixelSize: VLCStyle.fontSize_small
-                font.weight: tabBtn.isCurrent ? Font.DemiBold : Font.Normal
-            }
         }
     }
 
@@ -147,32 +99,13 @@ T.Popup {
         id: mainCol
         spacing: VLCStyle.dp(8, VLCStyle.scale)
 
-        // Tab strip
-        RowLayout {
+        Widgets.IconTabBar {
             Layout.fillWidth: true
-            spacing: VLCStyle.dp(4, VLCStyle.scale)
-
-            TabHeaderButton {
-                visible: Player.videoTracks.count > 1
-                tabId: "video"
-                text: qsTr("Video")
-            }
-            TabHeaderButton {
-                tabId: "audio"
-                iconPath: "qrc:///twotone/audio_waves.svg"
-                text: qsTr("Audio")
-            }
-            TabHeaderButton {
-                tabId: "subtitles"
-                iconPath: "qrc:///twotone/subtitles_cc.svg"
-                text: qsTr("Subtitles")
-            }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 1
-            color: theme.palette.isDark ? "#262626" : theme.separator
+            model: [{ text: qsTr("Video"), icon: "video", value: "video" },
+                    { text: qsTr("Audio"), icon: "audio_waves", value: "audio" },
+                    { text: qsTr("Subtitles"), icon: "subtitles_cc", value: "subtitles" }]
+            value: root.activeTab
+            onActivated: (tab) => root.activeTab = tab
         }
 
         Flickable {
@@ -202,14 +135,7 @@ T.Popup {
 
                     CheckableOptionRow {
                         text: qsTr("None")
-                        property bool anyChecked: {
-                            for (let i = 0; i < Player.audioTracks.count; ++i) {
-                                if (Player.audioTracks.data(Player.audioTracks.index(i, 0), Qt.CheckStateRole))
-                                    return true
-                            }
-                            return false
-                        }
-                        isSelected: !anyChecked
+                        isSelected: audioRepeater.selectedCount === 0
                         onClicked: {
                             for (let i = 0; i < Player.audioTracks.count; ++i)
                                 Player.audioTracks.setData(Player.audioTracks.index(i, 0), false, Qt.CheckStateRole)
@@ -217,11 +143,15 @@ T.Popup {
                     }
 
                     Repeater {
+                        id: audioRepeater
+                        property int selectedCount: 0
                         model: Player.audioTracks
                         delegate: CheckableOptionRow {
                             required property var model
                             text: model.display
                             isSelected: Boolean(model.checked)
+                            onIsSelectedChanged: audioRepeater.selectedCount += isSelected ? 1 : -1
+                            Component.onDestruction: if (isSelected) audioRepeater.selectedCount -= 1
                             onClicked: model.checked = !model.checked
                         }
                     }
@@ -277,14 +207,7 @@ T.Popup {
 
                     CheckableOptionRow {
                         text: qsTr("None")
-                        property bool anySubChecked: {
-                            for (let i = 0; i < Player.subtitleTracks.count; ++i) {
-                                if (Player.subtitleTracks.data(Player.subtitleTracks.index(i, 0), Qt.CheckStateRole))
-                                    return true
-                            }
-                            return false
-                        }
-                        isSelected: !anySubChecked
+                        isSelected: subtitleRepeater.selectedCount === 0
                         onClicked: {
                             for (let i = 0; i < Player.subtitleTracks.count; ++i)
                                 Player.subtitleTracks.setData(Player.subtitleTracks.index(i, 0), false, Qt.CheckStateRole)
@@ -292,11 +215,15 @@ T.Popup {
                     }
 
                     Repeater {
+                        id: subtitleRepeater
+                        property int selectedCount: 0
                         model: Player.subtitleTracks
                         delegate: CheckableOptionRow {
                             required property var model
                             text: model.display
                             isSelected: Boolean(model.checked)
+                            onIsSelectedChanged: subtitleRepeater.selectedCount += isSelected ? 1 : -1
+                            Component.onDestruction: if (isSelected) subtitleRepeater.selectedCount -= 1
                             onClicked: model.checked = !model.checked
                         }
                     }
