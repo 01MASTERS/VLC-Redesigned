@@ -80,7 +80,6 @@ T.Popup {
             { t: qsTr("Interface scale"), kind: "custom", component: scaleControl },
             { h: qsTr("Startup") },
             { t: qsTr("Show error dialogs"), key: "qt-error-dialogs" },
-            { t: qsTr("Check for updates automatically"), key: "qt-updates-notif" },
             { t: qsTr("Welcome screen"), kind: "custom", component: onboardingControl },
             { h: qsTr("Diagnostics") },
             { t: qsTr("Save a log"), key: "file-logging" },
