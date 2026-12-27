@@ -18,6 +18,9 @@ jobs:
       image: registry.videolan.org/vlc-debian-win64-posix:20261109074440
       options: --user root
 
+    env:
+      CONTRIB_TARBALL: build/contrib/contrib-win64/vlc-contrib-x86_64-w64-mingw32-latest.tar.zst
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,19 +36,29 @@ jobs:
         id: contrib
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # VideoLAN only builds contribs for its own commits, so ignore ours
+          git fetch --no-tags https://github.com/videolan/vlc.git master
+          VLC_START_REVISION="$(git merge-base HEAD FETCH_HEAD)"
+          export VLC_START_REVISION
           sha="$(./extras/ci/get-contrib-sha.sh win64)"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "Using prebuilt win64 contrib SHA: $sha"
 
       - name: Cache prebuilt win64 contribs
+        id: contrib-cache
         uses: actions/cache@v4
         with:
-          path: contrib/x86_64-w64-mingw32
-          key: win64-contrib-${{ steps.contrib.outputs.sha }}
+          path: ${{ env.CONTRIB_TARBALL }}
+          key: win64-contrib-tarball-${{ steps.contrib.outputs.sha }}
+
+      # build.sh -p uses this file if present, else downloads a "latest" that does not exist
+      - name: Download prebuilt win64 contribs
+        if: steps.contrib-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -f -L --retry 3 --create-dirs -o "$CONTRIB_TARBALL" \
+            "https://artifacts.videolan.org/vlc/win64/vlc-contrib-x86_64-w64-mingw32-${{ steps.contrib.outputs.sha }}.tar.zst"
 
       - name: Build VLC Redesigned (Win64)
-        env:
-          VLC_CONTRIB_SHA: ${{ steps.contrib.outputs.sha }}
         run: |
           mkdir -p build
           cd build
@@ -60,7 +73,24 @@ jobs:
           cp vlc-*-win64.exe "$GITHUB_WORKSPACE/release-assets/VLC-Redesigned-win64-setup.exe"
           ls -lh "$GITHUB_WORKSPACE/release-assets"
 
+      # VLC only searches System32 for plugin dependencies: such plugins would not load
+      - name: Check that no plugin needs a MinGW runtime DLL
+        run: |
+          cd build/win64
+          x86_64-w64-mingw32-objdump -p $(find vlc-*/plugins -name '*.dll') > imports.txt
+          if grep -E 'file format|DLL Name: (libgcc_s_seh-1|libstdc\+\+-6|libwinpthread-1)\.dll' imports.txt | grep -B1 'DLL Name'; then
+            exit 1
+          fi
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VLC-Redesigned-win64
+          path: release-assets/
+          compression-level: 0
+
       - name: Publish GitHub Release
+        if: github.ref_name == github.event.repository.default_branch
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}-${{ github.sha }}

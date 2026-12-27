@@ -9,7 +9,7 @@ set -e
 # Array of paths that should trigger contrib rebuilds
 VLC_CONTRIB_REBUILD_PATHS=("extras/tools" "contrib" "extras/ci")
 # Revision from which to start look for changes (backwards in time)
-VLC_START_REVISION="HEAD"
+VLC_START_REVISION="${VLC_START_REVISION:-HEAD}"
 
 # Print error message and terminate script with status 1
 # Arguments:
