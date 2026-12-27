@@ -60,12 +60,11 @@ jobs:
 
       - name: Build VLC Redesigned (Win64)
         # Build in the source root: the contribs find Qt's host tools through a relative path
-        run: extras/package/win32/build.sh -a x86_64 -p -l
+        run: extras/package/win32/build.sh -r -a x86_64 -p -l
 
-      - name: Package Portable ZIP and Setup EXE
+      - name: Collect Portable ZIP and Setup EXE
         run: |
           cd win64
-          make -j"$(nproc)" package-win32-zip package-win32-exe
           mkdir -p "$GITHUB_WORKSPACE/release-assets"
           cp vlc-*-win64.zip "$GITHUB_WORKSPACE/release-assets/VLC-Redesigned-win64-portable.zip"
           cp vlc-*-win64.exe "$GITHUB_WORKSPACE/release-assets/VLC-Redesigned-win64-setup.exe"
